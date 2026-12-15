@@ -192,14 +192,47 @@ Tras el corte M3 se ejecutó el puente entre mundos en el orden propuesto:
 4. **Scripts desde el lenguaje** — ya cableado vía CLI/sandbox en M3;
    versionado/hash y capacidades granulares quedan fuera (ver pendiente).
 
+## Actualización VM v2 + barrido de robustez cortical
+
+**VM completa en lo ejecutable:** `NEW_NEURON_PARAMS` (LIF con los 5
+parámetros), `NEW_NEURON_IZH` (v0,a,b,c,d,i_ext), `NEW_SYNAPSE_BASIC`
+(pulso de un paso, sin STDP), `MEM_LINK` (enlaces entre engramas),
+`RUN_SCRIPT` (ejecuta el script guardado en sandbox desde la propia VM,
+imprime su salida capturada y empuja el rc). El snapshot persiste tipo
+de neurona y estado Izhikevich, y sinapsis basic/chemical con su estado
+STDP. Scripts **versionados con hash** FNV-1a (tabla `script_versions`,
+`vm_script_version`, CLI imprime la versión al guardar). Tablas nuevas:
+`brains`, `recalls` (log de cada recuperación con procedencia),
+`engram_links`, `script_versions`; sesiones ya existían de la sección
+anterior. El compilador `.soma`→VM ya no rechaza parámetros no-default,
+Izhikevich ni basic: `vmrun` sobre los ejemplos 1/2/3 reproduce los
+conteos de la vía C (4 / 5 / 4+4 spikes). Tests C nuevos
+(`test_vm_v2_ops`) y 25 de frontend en verde; ASan limpio.
+
+**Barrido de robustez del preset cortical** (N=1000, 500 ms, resto del
+preset fijo; tasa/CV/sync medidos sobre el CSV de spikes):
+
+| i-ext | adapt. 25/80 | adapt. 60/150 |
+|---|---|---|
+| 90 | 0.3 Hz (colapso) | 0.2 Hz |
+| 115 | 17.3 Hz, CV 1.03 | 3.6 Hz, CV 0.72 |
+| 140 | 34.0 Hz, CV 1.09 | 7.5 Hz, CV 0.84 |
+
+Lectura honesta: por debajo de ~105 pA la actividad se apaga en ambos
+casos (transición de fase, no meseta ancha); por encima, el CV≈1 se
+mantiene y la tasa escala con el drive. La adaptación fuerte desplaza
+las tasas a la banda baja (3.6–7.5 Hz) sin ensanchar el umbral de
+activación. Ensanchar la ventana de verdad requeriría ruido temporal
+correlado o adaptación homeostática lenta activa sobre la tasa — fuera
+de este corte, documentado como pendiente.
+
 ## Pendiente tras esto
 
-- VM/memoria: esquema SQL completo del Apéndice B (brains, capas,
-  sesiones con bloqueo optimista multi-proceso, scripts versionados),
-  recuperación híbrida con vectores/embeddings y consolidación por
-  replay sobre episodios (§5.5); sinapsis basic e Izhikevich en la vía
-  VM; parámetros LIF por neurona en `NEW_NEURON` (hoy solo `i_ext`, el
-  compilador VM rechaza no-defaults).
+- VM/memoria: esquema SQL completo del Apéndice B (capas, sesiones con
+  bloqueo optimista multi-proceso —hoy la versión se incrementa pero no
+  se detectan conflictos entre procesos—, scripts con procedencia
+  completa), recuperación híbrida con vectores/embeddings y
+  consolidación por replay sobre episodios (§5.5).
 - Régimen cortical a tasas bajas sostenidas lejos del punto crítico
   (aquí dependemos de estar cerca de la transición; ruido+adaptación
   amplían la ventana, no la hacen infinita).
