@@ -117,7 +117,7 @@ VM+SQL funciona y persiste — el diseño completo sigue en la TESIS.
 ## Verificación
 
 `make test` verde desde limpio: `test_neuron`, `test_synapse`,
-**`test_vm`** (nuevo objetivo en el Makefile), CLI y 18 tests de frontend.
+**`test_vm`** (nuevo objetivo en el Makefile), CLI y 23 tests de frontend.
 ASan/UBSan limpios en la suite C.
 
 ## Actualización: VM v2 y preset cortical fijado
@@ -147,11 +147,32 @@ corrida de referencia).
 - Tests: `test_vm` ampliado (flujo, sinapsis), 5 tests nuevos de frontend
   (23 en total), ASan/UBSan limpios en toda la suite C.
 
+## Actualización M3: olvido, consolidación y scripts sandboxeados
+
+- **Olvido** (`MEM_FORGET`): borra engramas con score < umbral (de la
+  pila), devuelve el conteo y audita en la tabla `consolidations`.
+- **Consolidación** (`MEM_CONSOLIDATE`): fusiona textos duplicados
+  exactos conservando el más reciente, devuelve cuántos eliminó y audita.
+  Fijado en tests (tres filas «gato negro» → 2 fusionados, score 0.7).
+- **Scripts de la BD en sandbox por proceso:** tabla `scripts` (nombre
+  único, cuerpo), `vm_script_save` con upsert, y
+  `vm_run_script_sandboxed`: el padre lee el cuerpo, lo escribe a un
+  temporal y hace fork+exec del propio `soma_sim` (resuelto como hermano
+  o `$SOMA_SIM_BIN` si el llamante no es `soma_sim` — sin eso, llamarlo
+  desde un test se re-ejecutaba en bucle, fallo real cazado en esta
+  sesión) con `RLIMIT_CPU`/`RLIMIT_AS` (omitido solo en builds ASan, que
+  necesitan su shadow de ~14 TB virtuales), timeout con `SIGKILL` y la
+  BD abierta **en solo lectura** en el hijo (capacidad `db:read` de
+  §4.9: un `MEM_STORE` desde el script recuperado falla, verificado).
+  Un bucle infinito (`JUMP 0`) muere por timeout en ~1 s sin colgar.
+  CLI: `script-save DB NOMBRE FICHERO` y `script-run DB NOMBRE [TIMEOUT]`.
+
 ## Pendiente tras esto
 
-- VM: esquema SQL completo del Apéndice B con sesiones/transacciones,
-  scripts guardados y sandbox; sinapsis basic e Izhikevich en la vía VM;
-  parámetros LIF por neurona en `NEW_NEURON` (hoy solo `i_ext`).
+- VM/memoria: esquema SQL completo del Apéndice B con sesiones y
+  transacciones, recuperación híbrida con vectores/embeddings y
+  consolidación sobre episodios (§5.5); sinapsis basic e Izhikevich en
+  la vía VM; parámetros LIF por neurona en `NEW_NEURON` (hoy solo `i_ext`).
 - Régimen cortical a tasas bajas sostenidas lejos del punto crítico
   (aquí dependemos de estar cerca de la transición; ruido+adaptación
   amplían la ventana, no la hacen infinita).
