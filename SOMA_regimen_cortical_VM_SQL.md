@@ -167,12 +167,39 @@ corrida de referencia).
   Un bucle infinito (`JUMP 0`) muere por timeout en ~1 s sin colgar.
   CLI: `script-save DB NOMBRE FICHERO` y `script-run DB NOMBRE [TIMEOUT]`.
 
+## Puente .soma→VM (pasos 1–4) y snapshot/sesiones
+
+Tras el corte M3 se ejecutó el puente entre mundos en el orden propuesto:
+
+1. **Primitivas de cuerpo en `.soma`** — el parser acepta sentencias tras
+   las declaraciones (`pensar`, `excitar`, `spikes`, `recordar` con
+   `saliencia`, `recuperar` con `limite`, `olvidar <id>`, `consolidar`,
+   `guardar`/`cargar`, `abrir_sesion`/`cerrar_sesion`,
+   `en_transaccion { ... }`) y el compilador VM las emite como opcodes
+   (`TICK`, `MEM_*`, `SNAPSHOT_*`, `SESSION_*`, `TX_*`). Si hay cuerpo,
+   sustituye al tick implícito del codegen (la demo
+   `examples/vm_body_demo.soma` imprime `4` spikes y `0.9` recuperado).
+2. **Persistencia del cuerpo** — `SNAPSHOT_SAVE/LOAD` guardan neuronas
+   (parámetros, v, i_ext, conteos) y sinapsis (incl. `w`, `g`, `g_rise`)
+   en tablas snapshot por nombre de cuerpo; cargar sustituye la red
+   (las activaciones pendientes no se persisten en este corte).
+3. **Sesiones/transacciones** — `SESSION_OPEN` crea fila con versión
+   creciente por cuerpo; `TX_BEGIN/COMMIT/ROLLBACK` usan transacciones
+   SQLite reales (rollback verificado: lo guardado dentro se pierde) y
+   `TX_COMMIT` incrementa la versión de sesión; cerrar con tx abierta
+   hace rollback. `MEM_RECALL` con `limite` usa `MEM_LIST` (imprime
+   scores recientes y empuja el conteo).
+4. **Scripts desde el lenguaje** — ya cableado vía CLI/sandbox en M3;
+   versionado/hash y capacidades granulares quedan fuera (ver pendiente).
+
 ## Pendiente tras esto
 
-- VM/memoria: esquema SQL completo del Apéndice B con sesiones y
-  transacciones, recuperación híbrida con vectores/embeddings y
-  consolidación sobre episodios (§5.5); sinapsis basic e Izhikevich en
-  la vía VM; parámetros LIF por neurona en `NEW_NEURON` (hoy solo `i_ext`).
+- VM/memoria: esquema SQL completo del Apéndice B (brains, capas,
+  sesiones con bloqueo optimista multi-proceso, scripts versionados),
+  recuperación híbrida con vectores/embeddings y consolidación por
+  replay sobre episodios (§5.5); sinapsis basic e Izhikevich en la vía
+  VM; parámetros LIF por neurona en `NEW_NEURON` (hoy solo `i_ext`, el
+  compilador VM rechaza no-defaults).
 - Régimen cortical a tasas bajas sostenidas lejos del punto crítico
   (aquí dependemos de estar cerca de la transición; ruido+adaptación
   amplían la ventana, no la hacen infinita).
