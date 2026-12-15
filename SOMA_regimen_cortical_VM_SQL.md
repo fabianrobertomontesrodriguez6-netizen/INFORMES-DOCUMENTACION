@@ -120,12 +120,40 @@ VM+SQL funciona y persiste — el diseño completo sigue en la TESIS.
 **`test_vm`** (nuevo objetivo en el Makefile), CLI y 18 tests de frontend.
 ASan/UBSan limpios en la suite C.
 
+## Actualización: VM v2 y preset cortical fijado
+
+**Régimen cortical.** El preset con ruido+adaptación quedó fijado y medido
+también a 1000 ms: **13.9 Hz, CV-ISI 0.82, sync 4.2, 962/1000 activas**,
+determinista byte a byte. `make bench` lo incluye como escenario
+balanceado con métricas (0.80 s de CPU por 500 ms biológicos en la
+corrida de referencia).
+
+**VM v2** (esta misma sesión, tras redactar el informe):
+
+- Sinapsis entre neuronas VM: `NEW_SYNAPSE` y `NEW_SYNAPSE_TAUS`
+  (conductancia, retardo y taus AMPA por sinapsis; factores de
+  decaimiento y pico precomputados por sinapsis). `TICK` procesa
+  decay → entrega con retardo → corrientes → spikes → STDP pairwise →
+  schedule, espejo del par chemical de `sim.c`. La demo
+  `examples/vm_synapse_demo.txt` produce 20 spikes post, idéntico al par.
+- Control de flujo: `DUP`, `SWAP`, `JUMP`, `JUMP_IF_FALSE` (destinos por
+  índice de instrucción, validados), con bucle de cuenta atrás en tests.
+- **Compilador `.soma` → VM** (`src/soma/vm_codegen.py`, comando
+  `soma vmrun`): soporta una neurona LIF por defecto, par con sinapsis
+  chemical y networks pequeñas (≤64, totalmente conectadas). Rechaza con
+  mensaje claro lo que el corte VM aún no expresa: Izhikevich, sinapsis
+  basic y parámetros LIF no por defecto. Ejemplo verificado: `vmrun`
+  sobre el ejemplo 1 imprime `4` (spikes), igual que la vía C.
+- Tests: `test_vm` ampliado (flujo, sinapsis), 5 tests nuevos de frontend
+  (23 en total), ASan/UBSan limpios en toda la suite C.
+
 ## Pendiente tras esto
 
+- VM: esquema SQL completo del Apéndice B con sesiones/transacciones,
+  scripts guardados y sandbox; sinapsis basic e Izhikevich en la vía VM;
+  parámetros LIF por neurona en `NEW_NEURON` (hoy solo `i_ext`).
 - Régimen cortical a tasas bajas sostenidas lejos del punto crítico
   (aquí dependemos de estar cerca de la transición; ruido+adaptación
   amplían la ventana, no la hacen infinita).
-- VM completa: sinapsis entre neuronas VM, control de flujo, compilador
-  `.soma` → bytecode, esquema SQL del Apéndice B con sesiones.
 - H3 con sinapsis: event-driven (§5.4) o aceptar 1.5 ms/tick como coste
   del tick-driven a 10⁵ sinapsis.
