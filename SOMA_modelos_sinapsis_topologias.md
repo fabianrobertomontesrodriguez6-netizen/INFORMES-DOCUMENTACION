@@ -1,0 +1,110 @@
+# Soma — Modelos, sinapsis, plasticidad, topologías, launch y entregables
+
+**Proyecto:** Soma — https://github.com/fabianrobertomontesrodriguez6-netizen/SOMA
+**Fecha:** 2026-12-15
+**Continuación de:** `SOMA_regimen_cortical_VM_SQL.md`
+
+Este informe cubre la pulida de la revisión por bloques (modelos/biología,
+launch/backends/unidades, memoria, H3/régimen cortical y entregables de la
+Fase 5) y deja constancia de lo implementado, lo medido y lo diferido con
+motivo. Nada de lo diferido quedó sin declarar.
+
+## 1. Modelos de neurona nuevos
+
+| Modelo | Dónde | Notas |
+|---|---|---|
+| **AdEx** | `neuron.c` (`adex_*`), CLI `adex`, vía C `.soma` | Brette & Gerstner: término exponencial + adaptación `w` (a=2 nS, b=60 pA, τw=30 ms por defecto). Con b=0 dispara 3 veces/100 ms; con b=60, 2 (adaptación visible). |
+| **Hodgkin-Huxley** | `hh_*`, CLI `hh`, vía C | Constantes clásicas (120/36/0.3 mS/cm²), subpasos internos ≤0.025 ms, `i_ext` en µA/cm² (desviación de unidades documentada en `neuron.h`). Reposo estable en −65 mV (0 spikes sin corriente); con 10 µA/cm²: 4 spikes/200 ms. |
+| **Bicompartimental** | `multi2_*`, CLI `multi`, vía C | Soma+dendrita LIF con acoplamiento `g_c`. Entrada somática 250 pA → 2 spikes/100 ms; la misma por dendrita → 0 (atenuación real del acoplamiento). |
+
+En la VM, AdEx/HH/Multi **no** existen todavía: el compilador VM los rechaza
+con mensaje claro (la VM cubre LIF por defecto/con parámetros e Izhikevich).
+
+## 2. Sinapsis nuevas
+
+- **NMDA** (par, red y VM): bloqueo Mg²⁺ dependiente de voltaje
+  `B(V)=1/(1+exp(−0.062·V)/3.57)` dentro de `chemical_current_pa_peak`;
+  taus por defecto 50/100 ms (pico post a +41 ms en el par de prueba).
+- **GABA-A / GABA-B**: presets chemical (reversals −80/−90 mV; GABA-B
+  lento 50/100 ms) aplicados cuando el llamante no fija reversal/taus.
+  El par GABA-A deja al post en 0 spikes (test CLI).
+- **Eléctrica (gap junction)**: corriente instantánea bidireccional
+  `g·(v_pre−v_post)` con voltajes de inicio de paso, en par, red y VM
+  (`NEW_SYNAPSE_GAP`). Sin retardo ni STDP, declarado.
+- **Dopamina**: factor multiplicador del STDP pairwise
+  (`chemical_stdp_scaled`, `--dopamine` en CLI, parámetro `dopamine` en
+  `.soma`, `SET_DOPAMINE` en VM).
+
+## 3. Plasticidad ampliada
+
+- **Triplet STDP** (simplificado): trazas `r_pre/r_post/r_post2` con
+  decaimientos separados; la ráfaga postsináptica amplifica vía el
+  término lento (propiedad que distingue al triplet del pairwise).
+  Modos por config: `pairwise|triplet|bcm` (`--plasticity`).
+- **BCM**: actividad post filtrada (τ=20 ms) y umbral deslizante
+  `theta` (τ=1000 ms) por neurona; `Δw ∝ r_pre·act·(act−theta)`.
+- **Homeostasis intrínseca** (red): umbral por neurona ajustado por el
+  error entre tasa estimada (EMA) y objetivo (`--homeo-target`).
+- **Poda estructural**: cada N pasos se desactivan sinapsis chemical con
+  `w` bajo el umbral configurado (`--prune-period`). Las **altas** de
+  sinapsis nuevas quedan diferidas: exigen reconstruir la adyacencia CSR.
+- Corregido el comentario engañoso «STDP triplet fields» de `synapse.h`
+  (los campos eran pairwise; ahora las trazas triplet son explícitas).
+
+## 4. Topologías de red
+
+`--topology random|spatial|smallworld|scalefree|layered` (+`--topo-param`):
+aleatoria (comportamiento histórico intacto, mismos conteos por semilla),
+espacial en anillo (gaussiana de distancia, mismo sorteo por par),
+mundo pequeño (anillo k-vecinos + recableado β), libre de escala
+(Barabási–Albert con m por defecto 2: N=200 → exactamente 400 aristas) y
+por capas (solo capa→siguiente). La generación se refactorizó a lista de
+aristas + creación en dos fases, conservando los sorteos por flujo.
+
+## 5. Launch, unidades y solver
+
+- `launch {}` acepta `solver euler|midpoint`, `mode full|spikes`,
+  `inject <pA>` (override de `i_ext`) y `record <idx>` (parseado; la vía C
+  lo rechaza explícito: monitor de voltaje pendiente).
+- La vía C honra `mode spikes` (llamadas `_ex`) e `inject`; `solver` fuera
+  de euler/midpoint se rechaza (Izhikevich ya integra con punto medio).
+- **Análisis dimensional en compilación**: cada parámetro con unidad debe
+  llevar la esperada (`tau_m: 20mV` es error de compilación con línea:col).
+- HDF5 no se implementó: no hay libhdf5 en la máquina y el formato de
+  eventos CSV es nuestro formato de intercambio documentado.
+
+## 6. Memoria (resto del bloque)
+
+Lo implementado en vueltas anteriores se mantiene (híbrida por hashing,
+replay mínimo, optimista entre procesos, scripts versionados). Sigue
+pendiente, declarado: esquema completo del Apéndice B con semántica por
+tabla (capas, procedimientos, auditoría completa), embeddings semánticos
+reales con búsqueda indexada, consolidación por replay de episodios con
+muestreo (§5.5), y sandbox con capacidades más allá de `db:read`
+(hoy la VM simplemente no tiene opcodes de fichero/red).
+
+## 7. Backends y H3
+
+GPU/Loihi/SpiNNaker siguen siendo fases futuras del plan (§5.4): no hay
+hardware ni toolchain en esta máquina, y no se finge lo contrario.
+El tick H3 quedó medido en `benchmarks/bench_tick.py`: sin sinapsis
+0.163 ms (cumple), con ~10⁵ sinapsis esparso 1.5 ms (no cumple),
+tormenta 21.9 ms. El event-driven sigue siendo el camino para cerrarlo
+con sinapsis en presupuesto; es una reescritura del kernel, no un parche,
+y queda como trabajo futuro con los números que lo justifican.
+
+## 8. Entregables Fase 5
+
+- **Paper PDF**: `paper_soma.pdf` (2 págs., logo en portada, generado con
+  pandoc/xelatex desde `paper_soma.md`).
+- **Video demo**: `assets/demo.mp4` (~1:48, 9 diapositivas con narración
+  ES, gráficos reales de voltaje/raster generados por `soma_sim`;
+  reproducible con `benchmarks/make_demo_video.py`).
+- **Comparativa Brian2** (`benchmarks/bench_brian2.py`, target numpy):
+  validación de neurona única 18.2 ms vs 18.3 ms de Soma (OK) y red
+  N=1000 a 8.1M neuronas-paso/s frente a 15.4M de Soma en régimen esparso
+  comparable, con simplificaciones declaradas (kick instantáneo en Brian2
+  frente a doble exponencial+STDP en Soma).
+- **Repo de código publicado**: https://github.com/fabianrobertomontesrodriguez6-netizen/SOMA
+  (público, rama `main`). La documentación sigue en este repositorio
+  (`INFORMES-DOCUMENTACION`), como biblioteca separada del código.
