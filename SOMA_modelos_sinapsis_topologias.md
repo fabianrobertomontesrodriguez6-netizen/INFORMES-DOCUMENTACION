@@ -419,9 +419,52 @@ ASan/UBSan limpios.
   módulo de Python), así que la validación contra NEURON no se
   ejecutó; la de Brian2 (§8) sigue siendo la comparación externa.
 
-Sigue pendiente, declarado: la forma física literal del Apéndice B
-(claves TEXT en `brains`/`sessions`, nombres en las tablas
-operativas), un modelo semántico propio empaquetado (el externo
-hay que aportarlo), event-driven (H3 con sinapsis), validación
-NEURON cuando la máquina lo tenga, y backends de hardware. Suite:
-`make test` verde (43 de frontend), ASan/UBSan limpios.
+## 17. Actualización: forma física literal migrada y validación NEURON ejecutada
+
+- **Migración física a literal** (al abrir cualquier BD escribible,
+  antes del CREATE vigente; idempotente):
+  - `engrams`: renombre físico `text→contenido`, `score→saliencia`
+    (con `table_xinfo` para detectar la forma vieja y soltar antes
+    las columnas generadas alias de la ola anterior). Todo el SQL
+    operativo usa ya los nombres del diseño.
+  - `brains`: rebuild transaccional a
+    `(id TEXT PK, nombre, version, dim_embedding CHECK 8..4096,
+    creado_en TEXT, actualizado_en TEXT)`; `sessions` a
+    `(id TEXT PK, brain_id FK, inicio, fin, estado CHECK,
+    version_inicio, pid, host)`, y las tablas hijas del registro
+    (`bodies`, `layers`, `plasticity_rules`, `synapses`, `metrics`)
+    se reconstruyen con FK a `brains(id)`/`sessions(id)` TEXT,
+    preservando ids y filas. Con FK apagadas durante el movimiento
+    y `foreign_key_check` limpio al terminar (verificado en la
+    sonda manual). Las BDs muy viejas sin tablas hijas se crean
+    vacías con la forma vieja para que el rebuild no falle.
+  - El código usa ya la forma literal: sesiones con id TEXT
+    (siguiente entero libre), `estado`/`fin`, `pid`/`host`,
+    `actualizado_en` al commitear, y `audit_log`/`metrics` enlazan
+    `session_id` como TEXT.
+  - Fijado por test C con una BD construida en el esquema viejo por
+    SQL directo: tras abrir, `brains.id='viejo'` con versión y
+    `dim_embedding` migrados, la sesión migrada sigue `abierta`
+    (reabrir conflicta) y el engrama migrado es recuperable.
+  - Desviaciones que quedan, declaradas: timestamps REAL en las
+    tablas del prototipo (`snapshot_*`, `metrics`/`audit_log`/
+    `recalls`), `scripts`/`script_versions`/`recalls` con columnas
+    del prototipo, y `engram_vectors` BLOB en lugar de `vec0`.
+- **NEURON descargado e instalado** en un venv aislado
+  (`uv venv` + `uv pip install neuron` → NEURON 9.0.2; el pip del
+  sistema está bloqueado por PEP 668). Nada del sistema se toca.
+- **Validación cruzada ejecutada** (`benchmarks/bench_neuron.py`):
+  sección pasiva con τ=20 ms y R=100 MΩ (geometría/conductancia
+  equivalentes al LIF de Soma), 250 pA constantes. Resultado:
+  v(10 ms) NEURON −60.168 mV vs Soma −60.144 mV (**Δ=0.023 mV**) y
+  cruce de −55 mV a 18.350 ms vs 18.300 ms (**Δ=0.05 ms**). Dos
+  escollos reales encontrados y corregidos en la sonda: la
+  conversión de unidades (250 pA = 0.25 nA) y que `finitialize`
+  parte de `v_init` (−65 por defecto), no de su argumento; con
+  `h.v_init=-70` la trayectoria calza la exponencial analítica.
+
+Sigue pendiente, declarado: las desviaciones menores de arriba
+(timestamps REAL, formas de `scripts`/`recalls`, `vec0`), un modelo
+semántico propio empaquetado, event-driven (H3 con sinapsis) y
+backends de hardware. Suite: `make test` verde (43 de frontend),
+ASan/UBSan limpios.
