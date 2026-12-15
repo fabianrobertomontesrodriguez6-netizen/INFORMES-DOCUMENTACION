@@ -231,3 +231,45 @@ Sigue pendiente, declarado: la forma literal completa del Apéndice B
 embeddings semánticos de modelo externo, colecciones de §4.7, monitor
 `record`, event-driven y backends de hardware. Suite: `make test`
 verde (37 de frontend), ASan/UBSan limpios.
+
+## 12. Actualización: colecciones §4.7 y monitor `record`
+
+- **Colecciones en la VM:** `BUILD_VECTOR n`, `BUILD_DICT p`,
+  `INDEX`, `SET_INDEX` (en vector admite `idx == len` como append;
+  en dict inserta o actualiza) y `COLLECTION_LEN`. Los ids viajan
+  por la pila como doubles (como los índices de neurona); límites
+  duros: 64 colecciones × 4096 elementos. Errores estrictos sin
+  crash: índice fuera de rango, clave ausente, id inválido.
+  Ejemplo: `examples/vm_collections_demo.txt` (salida fijada en CLI:
+  30, 99, 4, 200, 1).
+- **Resto de §4.7 de bajo nivel:** `MOD`/`NEG`/`POW`, comparaciones
+  `EQ`–`GE`, lógica `AND`/`OR`/`NOT` y globales
+  `LOAD_GLOBAL`/`STORE_GLOBAL` (error si la variable no existe).
+  Quedan fuera, declarados: `CALL`/`RETURN`/`LOOP`, variables
+  locales, `READ_LAYER`/`SET_PARAM`, `INPUT`/`ACT`, `NATIVE_CALL` y
+  depuración. Las colecciones/globales son estado de ejecución: no
+  se persisten en el snapshot.
+- **Monitor `record` implementado en ambas vías** (antes: rechazado
+  explícito). Semántica fijada: índice de neurona a monitorizar.
+  - Vía C: en neurona única y par se escribe la **traza completa**
+    (record manda sobre `mode spikes`); en red la salida pasa a ser
+    `time_ms,v_mv` de esa neurona **en lugar de** los eventos
+    (`NetworkConfig.record_idx`, validado en rango; también
+    `soma_sim network --record IDX`).
+  - VM: `VOLTAGE` (voltaje actual) y `RECORD_TICK` (cabecera +
+    una fila por paso, tras integrar y aplicar el reset de spike).
+    El compilador emite `RECORD_TICK` para programas sin cuerpo;
+    con cuerpo se rechaza explícito (el ensamblador puede combinar
+    `TICK 1` + `VOLTAGE` a mano).
+  - Fijado por tests: traza de neurona única idéntica en spikes
+    (reset −75.0 a los 18.3 ms en ambas vías) y **traza de red
+    byte a byte idéntica** entre `soma run` y `soma vmrun` (1000
+    pasos). Diferencia declarada: la traza VM no incluye la fila
+    inicial t=0 que sí lleva la traza completa de neurona única
+    en la vía C, y en red la vía C tampoco la incluye.
+
+Sigue pendiente, declarado: la forma literal del Apéndice B,
+embeddings semánticos externos, el resto de opcodes de §4.7,
+event-driven (H3 con sinapsis), régimen cortical robusto, bench a
+100k con sinapsis, validación NEURON y backends de hardware. Suite:
+`make test` verde (40 de frontend), ASan/UBSan limpios.
