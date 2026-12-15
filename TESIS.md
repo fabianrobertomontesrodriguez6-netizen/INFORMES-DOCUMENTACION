@@ -10,11 +10,11 @@
 |---|---|
 | Nombre de trabajo | **Soma** (decisión D1, renombrable) |
 | Dominio | Lenguajes de programación, sistemas de memoria y neurocomputación |
-| Implementación de referencia | C11, máquina virtual de bytecode |
-| Sustrato de memoria | SQLite + `sqlite-vec` (prototipo); PostgreSQL + pgvector (escala) |
+| Implementación de referencia | Prototipo actual: frontend Python → C + runtime C11 (`soma_sim`). La VM de bytecode (§4.7) y la capa SQL (§5.3/§5.5) son diseño objetivo, aún no implementadas (ver §5.9) |
+| Sustrato de memoria | SQLite + `sqlite-vec` (prototipo, diseño); PostgreSQL + pgvector (escala, diseño) |
 | Extensión de archivos | `.soma` |
 | Licencia provisional | Código MIT; especificación CC BY 4.0 |
-| Estado | Anteproyecto: teoría y diseño completos; resultados empíricos marcados como esperados |
+| Estado | Anteproyecto: teoría y diseño completos; sustrato neuronal compilado implementado y medido (§5.9); VM de bytecode, memoria SQL y sandbox pendientes |
 
 ---
 
@@ -524,6 +524,27 @@ Los objetivos preliminares se tratan como hipótesis a validar, no como promesas
 ## 5.8 Despliegue
 
 Dos modos: **embebido** (un ejecutable `soma` + un archivo `.db`, ideal para desarrollo y para un solo cuerpo) y **servidor** (proceso con PostgreSQL, múltiples sesiones y sandbox de scripts). El mismo bytecode es portable entre ambos; lo único que cambia es el adaptador de almacenamiento.
+
+## 5.9 Estado de implementación (actualización, diciembre 2026)
+
+Esta sección distingue el diseño objetivo (§4.7, §5.1–§5.8) del estado real del prototipo a la fecha, para que ningún lector confunda la arquitectura propuesta con lo ya construido.
+
+**Implementado y verificado** (repositorio `Soma`; `make test` verde: tests C, CLI y 18 tests del frontend):
+
+- **Frontend** Python: lexer, parser recursivo descendente y codegen a C; `soma run <archivo.soma>` ejecuta programas de una neurona (LIF/Izhikevich), pares pre→post y redes, escribiendo CSV completo o por eventos (`--spikes`).
+- **Runtime C11** (`soma_sim`): neuronas LIF e Izhikevich; sinapsis basic con retardo y chemical AMPA (doble exponencial con retardo); STDP pairwise cableado en par y red, con el peso escalando la conductancia; red recurrente reproducible por semilla con balance excitación/inhibición (fracción inhibidora con reversal y conductancia propias, heterogeneidad por neurona/sinapsis e inhibición rápida).
+- **Rendimiento medido** (Intel i5-2430M, tiempos de CPU): kernel neuronal de 8–12 ns por neurona-paso (LIF ≈ 120 M neuron-pasos/s); red de 1000 neuronas × 1 s biológico en 0.65 s de CPU (régimen esparso) y escenario balanceado heterogéneo en 0.80 s de CPU por 0.5 s biológicos. Comparativa contra NumPy en igualdad de trabajo (sin sinapsis): Soma rinde más a N=1000 y NumPy a N≥5000, incluyendo en el tiempo de Soma la generación de conectividad O(N²) y la salida a fichero (`benchmarks/bench_compare.py`).
+
+**Todavía diseño, no implementado:**
+
+- **VM de bytecode/pila** (§4.7) y su conjunto de opcodes. El prototipo actual **compila a C nativo** en vez de interpretar bytecode: decisión pragmática que reutiliza los kernels validados sin alterar la semántica; la VM queda como trabajo futuro y posible objetivo de H3.
+- **Capa de memoria SQL** (SQLite + `sqlite-vec`): esquema (§5.3, Apéndice B), sesiones/transacciones sobre base de datos (§5.6), recuperación híbrida, consolidación/olvido sobre episodios (§5.5) e interfaz `Embedder`. Nada de ello existe aún en el repositorio; es la Fase de memoria del plan (§9), no un resultado.
+- **Sandbox por proceso con capacidades** (§4.9) y REPL interactivo.
+- **Simulación dirigida por eventos y paralelismo** (§5.4): la red actual avanza por ticks de `dt` (con adyacencia CSR y salida por eventos, pero tick-driven). El presupuesto «tick de $10^4$ neuronas < 1 ms» de H3 queda **sin verificar** en ese tamaño y modo.
+
+**Correspondencia con el diseño:** el motor neuronal de §5.4 corresponde al runtime C actual, con dos diferencias declaradas —tick-driven en lugar de event-driven, y precisión `double` en lugar de `float32` por defecto—; el frontend de §5.2 existe, pero su backend es un compilador a C y no el compilador a bytecode de §4.7. Las primitivas de memoria y sesión (§4.5) no tienen contraparte ejecutable todavía: los programas `.soma` actuales solo describen neuronas, sinapsis, redes y `launch`.
+
+**Nota editorial:** `TESIS.docx` debe regenerarse desde este `.md` (pandoc) tras cada revisión; en caso de divergencia, manda este documento.
 
 ---
 
