@@ -1,0 +1,131 @@
+# Soma — Régimen cortical (ruido + adaptación), PyTorch, tick H3 y VM/SQL mínimo
+
+**Proyecto:** Soma — `/home/rocko/Escritorio/PROYECTOS/PERSONAL/Soma`
+**Fecha:** 2026-12-15
+**Continuación de:** `SOMA_regimen_balanceado.md`
+
+Cierra los cuatro pendientes que quedaban tras el régimen balanceado.
+
+## 1. Régimen cortical 1–20 Hz con CV ~1: ruido + adaptación
+
+**Mecanismo nuevo en `sim_run_network`:**
+
+- `noise_sigma_pa` (defecto 0): ruido gaussiano por neurona y paso,
+  generado con Box-Muller desde un RNG propio por semilla (determinista:
+  misma semilla ⇒ salida byte a byte idéntica, verificado).
+- `adapt_step_pa` / `adapt_tau_ms` (defectos 0 / 100): adaptación activada
+  por spike — cada spike suma `adapt_step` a una corriente sustractiva que
+  decae con `adapt_tau`. Es el feedback negativo que estabiliza tasas.
+- CLI: `--noise-sigma`, `--adapt-step`, `--adapt-tau`. Frontend: los tres
+  parámetros propagados desde la `synapse` del `.soma`.
+
+**Exploración** (todo con la heterogeneidad e inhibición rápida del trabajo
+anterior; N=1000 salvo nota): sin ruido/adaptación el sistema saltaba de
+tónico regular (CV~0.15, ~50 Hz) a avalancha (>200 Hz) con una transición
+muy nítida. Con ruido+adaptación aparece una zona intermedia habitable:
+
+| Configuración (500 ms biológicos) | Tasa | CV-ISI | Sync |
+|---|---|---|---|
+| Solo ruido (σ=150) sobre el preset anterior | 86.8 Hz | 0.89 | 3.2 |
+| Solo adaptación (20 pA, τ=100) | 14.9 Hz | 1.18 | 5.2 |
+| **Preset cortical (σ=150, adapt. 25 pA/τ80)** | **17.3 Hz** | **1.03** | **3.4** |
+| Preset a 1000 ms | **13.9 Hz** | **0.82** | **4.2** |
+
+El preset cortical fijado es: `i-ext=115` heterogéneo, conductance 1.5,
+inh 0.2/4.5 nS, `noise-sigma=150`, `adapt-step=25`, `adapt-tau=80`,
+driven-frac=1.0. A 1 s biológico: **13.9 Hz, CV 0.82, 962/1000 activas** —
+dentro de la banda cortical pedida (1–20 Hz, CV~1), con la salvedad honesta
+de que la sincronía por bins de 1 ms (4.2) sigue siendo mayor que en una
+corteza real y de que las tasas dependen de seguir cerca del punto de
+operación calibrado (transición de fase, no meseta ancha). `make bench`
+incluye este escenario con sus métricas.
+
+Tests: determinismo del ruido (dos corridas idénticas), adaptación fuerte
+suprime la tasa tónica (200→<200 spikes en la config de control),
+σ negativa → −1.
+
+## 2. PyTorch instalado y comparativa completa
+
+Instalado **torch 2.15.0+cpu** en user-site (`pip install --user
+--break-system-packages --index-url .../whl/cpu torch`; la primera
+instalación sin el flag falló por PEP 668). `bench_compare.py` ahora mide
+los tres (mismo trabajo: LIF sin sinapsis, 10⁴ pasos):
+
+| N | Soma | NumPy | PyTorch |
+|---|---|---|---|
+| 1000 | 80.4 M/s | 33.8 M/s | 11.9 M/s |
+| 5000 | 71.0 M/s | 106.3 M/s | 35.5 M/s |
+| 10000 | 59.1 M/s | 146.4 M/s | 48.9 M/s |
+
+(millones de neuronas-paso/s de CPU; conteos de spikes idénticos en los
+tres). Soma gana a N=1000 y a PyTorch en todos los tamaños; NumPy gana
+desde N=5000 por vectorización — incluyendo en el tiempo de Soma la
+generación O(N²) y la salida a fichero. PyTorch paga overhead de op por
+paso en vectores pequeños; un uso por chunks cambiaría la foto y no se
+midió.
+
+## 3. H3 medida (tick): cumple sin sinapsis, no con 10⁵
+
+`benchmarks/bench_tick.py`, N=10000, CPU por tick (incluye generación y
+salida, cota superior):
+
+| Configuración | ms/tick | vs <1 ms |
+|---|---|---|
+| p=0 (sin sinapsis) | **0.163** | ✅ cumple |
+| p=0.001 esparso (~100k sinapsis) | 1.5 | ❌ no cumple |
+| p=0.001 régimen por defecto | 21.9 | ❌ tormenta + salida |
+
+La TESIS (§5.9) queda actualizada con este veredicto: el kernel de
+neuronas sí entra en el presupuesto; el tick completo con sinapsis no, que
+es exactamente el hueco que el diseño event-driven de §5.4 pretendía
+cubrir. La otra mitad de H3 (recuperación SQL p95) sigue sin medirse a
+escala: la capa SQL completa no existe (ver punto 4).
+
+## 4. VM de bytecode + sustrato SQL: corte mínimo funcional
+
+Primer corte real de la arquitectura de la TESIS (§4.7/§5.2), sin
+pretender el diseño completo:
+
+- **`src/runtime/vm.c/.h`**: VM de pila en C. Opcodes del subconjunto:
+  `PUSH_CONST`, `POP`, aritmética (`ADD/SUB/MUL/DIV`, con error por
+  división por cero), `NEW_NEURON`, `EXCITE`, `TICK` (dt=0.1 ms),
+  `SPIKES`, `PRINT`, `HALT`, y memoria: `MEM_STORE`/`MEM_RECALL`.
+  Errores tipados por mensaje (`vm_error`), sin crashes ante underflow.
+- **Persistencia SQL real**: tabla `engrams(text, score)` en SQLite.
+  `MEM_STORE` inserta (texto, score); `MEM_RECALL "txt"` devuelve el score
+  del engrama más reciente que contiene el texto, o −1. Verificado entre
+  sesiones: guardar, cerrar, reabrir la misma DB en otra VM y recuperar.
+- **Ensamblador de texto** (`vm_load_text`): una instrucción por línea,
+  `OP número` / `OP "texto"`, comentarios `#`. Es el formato fuente del
+  prototipo (`examples/vm_demo.txt`); compilar `.soma` → bytecode es
+  trabajo futuro declarado.
+- **CLI:** `soma_sim vm programa.txt [db]` imprime por `PRINT`.
+- **Enlace SQLite:** esta máquina no tiene el paquete `-dev` (solo la
+  librería runtime), así que `vm.c` declara la API mínima y el Makefile
+  enlaza `-l:libsqlite3.so.0`. Con `libsqlite3-dev` basta `-lsqlite3`.
+- **Tests** (`tests/test_vm.c`, en `make test`): aritmética, errores
+  (underflow, ÷0, opcode desconocido), neurona VM con 4 spikes en 1000
+  ticks, persistencia entre VMs. Demo CLI en `test_cli.sh`.
+
+**Limitaciones explícitas del corte:** las neuronas de la VM no tienen
+sinapsis todavía (sin `NEW_SYNAPSE`/`TICK` con red), no hay control de
+flujo ni colecciones, el esquema SQL es mínimo (3 columnas frente al
+Apéndice B de la TESIS), sin sesiones/transacciones, sin embeddings ni
+búsqueda vectorial, y sin sandbox. Es la prueba de que el camino
+VM+SQL funciona y persiste — el diseño completo sigue en la TESIS.
+
+## Verificación
+
+`make test` verde desde limpio: `test_neuron`, `test_synapse`,
+**`test_vm`** (nuevo objetivo en el Makefile), CLI y 18 tests de frontend.
+ASan/UBSan limpios en la suite C.
+
+## Pendiente tras esto
+
+- Régimen cortical a tasas bajas sostenidas lejos del punto crítico
+  (aquí dependemos de estar cerca de la transición; ruido+adaptación
+  amplían la ventana, no la hacen infinita).
+- VM completa: sinapsis entre neuronas VM, control de flujo, compilador
+  `.soma` → bytecode, esquema SQL del Apéndice B con sesiones.
+- H3 con sinapsis: event-driven (§5.4) o aceptar 1.5 ms/tick como coste
+  del tick-driven a 10⁵ sinapsis.
