@@ -383,3 +383,45 @@ Apéndice B, embeddings semánticos externos, event-driven (H3 con
 sinapsis), bench a 100k con sinapsis, validación NEURON y backends
 de hardware. Suite: `make test` verde (42 de frontend),
 ASan/UBSan limpios.
+
+## 16. Actualización: alias literales, embedder externo y escala 100k
+
+- **Alias literales del Apéndice B como columnas generadas:**
+  `engrams.contenido` (=`text`) y `engrams.saliencia` (=`score`);
+  en `sessions`, `brain_id` (=`brain`), `session_id` (=CAST(id))
+  y `estado` ('abierta'/'cerrada' desde `closed`), en CREATE nuevo
+  y por migración en DBs existentes. La forma operativa no cambia
+  (siguen siendo `text`/`score`/`brain`/`closed`); lo literal del
+  diseño queda consultable sin romper código. Fijado por consulta
+  SQL directa en el test C de metadata.
+- **Embedder externo enchufable (§5.3):** si `SOMA_EMBED_CMD` está
+  en el entorno, cada embedding delega en ese comando del operador
+  (texto por stdin → 64 floats por stdout, normalizados); cualquier
+  fallo cae al hashing interno. Es configuración de confianza del
+  operador (se ejecuta vía `/bin/sh -c`): un script recuperado no la
+  controla, aunque un hijo sandboxeado hereda el entorno. Coste: un
+  fork+exec por vector (el backfill con embedder externo es lento;
+  aceptable en prototipo). Fijado por test de frontend: con un
+  embedder que mapea gato/felino al mismo eje, la consulta
+  «felino» casa con el documento «gato duerme» con score exacto
+  0.7 (coseno 1, sin hit textual), y con un comando inexistente el
+  sistema sigue funcionando con hashing.
+- **Escala 100k medida** (`benchmarks/bench_100k.py`): N=100000,
+  p=0.0001 → 999286 sinapsis, régimen esparso del bench de red.
+  Cada corrida paga la generación O(N²) (~49 s de CPU, 10¹⁰ pares
+  sorteados); el marginal por paso por diferencia entre 100 y
+  200 ms biológicos es **17.5 ms/paso** (5.7M neuronas-paso/s,
+  57M sinapsis-paso/s). El barrido de ~10⁶ sinapsis por tick
+  domina sobre el kernel de neuronas: es exactamente el coste que
+  el event-driven de §5.4 debe eliminar, y queda como número de
+  referencia para esa ola.
+- **NEURON:** no está instalado en esta máquina (ni `nrniv` ni el
+  módulo de Python), así que la validación contra NEURON no se
+  ejecutó; la de Brian2 (§8) sigue siendo la comparación externa.
+
+Sigue pendiente, declarado: la forma física literal del Apéndice B
+(claves TEXT en `brains`/`sessions`, nombres en las tablas
+operativas), un modelo semántico propio empaquetado (el externo
+hay que aportarlo), event-driven (H3 con sinapsis), validación
+NEURON cuando la máquina lo tenga, y backends de hardware. Suite:
+`make test` verde (43 de frontend), ASan/UBSan limpios.
