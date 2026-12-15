@@ -184,3 +184,50 @@ semántica por tabla, embeddings semánticos reales con búsqueda
 indexada, colecciones de §4.7, el monitor `record`, el event-driven
 (§5.4) y los backends GPU/Loihi/SpiNNaker. Suite: `make test` verde
 con 37 tests de frontend; ASan/UBSan limpios.
+
+## 11. Actualización: esquema del Apéndice B poblado y recuperación indexada
+
+- **Tablas del Apéndice B con semántica:** `schema_migrations`,
+  `bodies`, `layers` (una por modelo presente), `neurons`,
+  `synapses` (pre/post por FK a `neurons`, invariante I1 verificable
+  con JOIN), `plasticity_rules`, `metrics` y `audit_log` append-only.
+  Se pueblan desde `vm_snapshot_register()` **dentro de la misma
+  transacción** que el snapshot operativo (`snapshot_*` sigue siendo
+  lo que se carga; las nuevas son el registro consultable).
+  Desviaciones declaradas frente al SQL literal del diseño:
+  `brains(name)` en lugar de `brains(id,...)`, marcas temporales REAL
+  (ms) en lugar de TEXT, y `engrams` simplificado del prototipo
+  (sin `brain_id`/tipo). Consulta de conteos e integridad:
+  `vm_registry_info()` en `vm.h`.
+- **Auditoría:** `script_save`, `session_open/close`,
+  `snapshot_save/load` y consolidaciones escriben en `audit_log`;
+  cada snapshot registra 3 métricas en `metrics`.
+- **Recuperación en dos etapas (§5.5):** FTS5 (`engrams_fts` con
+  triggers de sincronización y backfill) como índice textual
+  selectivo (MATCH con prefijos) y, solo si no hay coincidencias, el
+  índice invertido `engram_dims` sobre las dimensiones no nulas del
+  embedding; el reordenamiento conserva el score
+  `0.7·((cos+1)/2) + 0.3·hit`. Sin índices (DB readonly antigua) o sin
+  candidatos se cae al barrido completo. Embedding v2: tokens +
+  trigramas (peso 0.5), con recomputo versionado (`embed_meta`) al
+  abrir DBs de la v1. La demo híbrida ahora devuelve 1 candidato
+  (score 0.888) en lugar de 2.
+- **Bug corregido de paso:** el flag NMDA no se persistía en el
+  snapshot (una sinapsis NMDA recargaba como chemical común); ahora
+  hay columna `nmda` con migración y test por consulta directa.
+- **Rendimiento de la recuperación:** el backfill inicial sobre
+  10⁴ engramas tardaba minutos por venir con ~17 autocommits
+  (fsync) por engrama; envuelto en transacción baja a ~1.5 s y el
+  `MEM_STORE` individual también va en una transacción
+  vector+dims. Benchmark nuevo `benchmarks/bench_recovery.py`:
+  10⁴ engramas, consulta selectiva — corrida completa de proceso
+  (arranque + apertura + consulta) p50 44–70 ms y p95 59–122 ms
+  según la carga de la máquina (dos corridas); la operación pura
+  in-process queda por medir, así que el objetivo < 50 ms de §5.7
+  no se declara cumplido.
+
+Sigue pendiente, declarado: la forma literal completa del Apéndice B
+(`engrams` con tipo/procedencia, sesiones por `brain_id`, etc.),
+embeddings semánticos de modelo externo, colecciones de §4.7, monitor
+`record`, event-driven y backends de hardware. Suite: `make test`
+verde (37 de frontend), ASan/UBSan limpios.
