@@ -347,3 +347,39 @@ Apéndice B (nombres `contenido`/`saliencia`, sesiones por
 (H3 con sinapsis), régimen cortical robusto, bench a 100k con
 sinapsis, validación NEURON y backends de hardware. Suite:
 `make test` verde (41 de frontend), ASan/UBSan limpios.
+
+## 15. Actualización: ruido correlado y barrido cortical
+
+- **Mecanismo:** `NetworkConfig.corr_noise_frac` (`--corr-noise-frac`
+  en CLI; `corr_noise_frac:` en `.soma`): la varianza total σ² se
+  reparte entre una componente gaussiana independiente por
+  neurona/paso y una **compartida por paso** sorteada una vez
+  (escalas √(1−f) y √f). Con f=0 no se sortea la compartida: el
+  flujo de RNG y los resultados son idénticos a los anteriores.
+  `noise_sigma`/`adapt_*` también se exponen en `.soma` vía codegen
+  C; la VM los rechaza explícitos (no tiene ruido gaussiano).
+- **Barrido** (`benchmarks/bench_cortical_sweep.py`, preset
+  balanceado, N=1000, 500 ms). Criterio de banda asíncrona útil:
+  1–40 Hz, CV-ISI 0.7–1.3, sync < 5, ≥900/1000 activas.
+  - Por correlación (i_ext=115): las cinco fracciones quedan **en
+    banda**; la tasa sube levemente (17.3 Hz con f=0 → 19.7 Hz con
+    f=1) y la sincronía también (3.4 → 5.0).
+  - Por drive (corr=0.5): 90 pA → 0.3 Hz (colapso, sync 26.6);
+    105 pA → 9.8 Hz pero sync 5.7 y 867 activas (fuera); **115 y
+    130 pA en banda**; 150 pA → 41.1 Hz (fuera por tasa).
+- **Lectura honesta:** el ruido correlado, tal como está
+  implementado (compartido por paso, varianza total constante),
+  **no ensancha la ventana por drive**: la transición sigue siendo
+  nítida por debajo de ~115 pA y el borde superior lo marca la tasa
+  (~140 pA). Lo que sí hace es mover la tasa dentro de la banda y
+  subir la sincronía. Ensanchar la ventana pediría otro mecanismo
+  (p. ej. homeostasis de tasa a nivel de población o ruido
+  correlado con estructura temporal), que queda como trabajo
+  futuro; el parámetro queda medido y fijado por tests (determinismo
+  con f>0 y validación de rango).
+
+Sigue pendiente, declarado: el resto de la forma literal del
+Apéndice B, embeddings semánticos externos, event-driven (H3 con
+sinapsis), bench a 100k con sinapsis, validación NEURON y backends
+de hardware. Suite: `make test` verde (42 de frontend),
+ASan/UBSan limpios.
