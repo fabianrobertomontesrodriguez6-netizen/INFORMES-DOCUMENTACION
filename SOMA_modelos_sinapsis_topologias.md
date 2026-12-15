@@ -468,3 +468,55 @@ Sigue pendiente, declarado: las desviaciones menores de arriba
 semántico propio empaquetado, event-driven (H3 con sinapsis) y
 backends de hardware. Suite: `make test` verde (43 de frontend),
 ASan/UBSan limpios.
+
+## 18. Actualización: tablas del prototipo literales y vec0 integrado
+
+Cierra las tres desviaciones declaradas en §17 (ts REAL,
+`scripts`/`recalls`, `vec0`):
+
+- **Migración de tablas del prototipo** (`vm_migrate_prototype_tables`,
+  tras las ALTER y antes de los backfills; transaccional e
+  idempotente por detección con `table_xinfo`):
+  - `scripts`/`script_versions` a la forma del diseño
+    (`brain_id`/`nombre` con UNIQUE por cuerpo —el prototipo guarda
+    bajo `'default'`— y `script_id`/`fuente`/`padre_hash`/
+    `procedencia`/`capacidades_json`/`aprobado`/`creado_en TEXT`).
+    El código consulta siempre la última versión por JOIN.
+  - `recalls` literal: una fila por operación con `session_id` TEXT,
+    `consulta`, `limite`, `candidatos_json`/`elegidos_json` (arrays
+    de ids), `usado` y `ts` TEXT. El replay muestreado lee los
+    elegidos con `json_each`. Los scores viejos no se conservan en
+    la migración (solo el id elegido).
+  - `consolidations` literal (entradas/fusiones/promociones/podas/ts
+    TEXT/detalle) y ts TEXT en `metrics`, `audit_log` y
+    `engrams.creado_en/ultimo_acceso` (con triggers FTS recreados
+    tras el rebuild de `engrams`).
+  - Fijado por test C con una BD construida en el esquema viejo por
+    SQL directo (scripts, recalls, consolidations, metrics y
+    audit_log viejos): tras abrir, todo es literal, el script
+    migrado sigue ejecutable en sandbox y una recuperación nueva
+    escribe la fila literal.
+- **vec0 (sqlite-vec) integrado:** `extensions/vec0.so` (v0.1.9
+  compilado desde la amalgama contra SQLite 3.45.1) se commitea en
+  el repo y se carga si está (`SOMA_VEC0_PATH`, junto al ejecutable
+  o en el cwd); crea `engram_vec USING vec0(embedding float[64])`
+  con backfill desde `engram_vectors`, doble escritura al almacenar
+  (con `sqlite3_bind_int64`: con double, vec0 rechaza el rowid en
+  silencio) y limpieza al olvidar/consolidar. La recuperación lo
+  usa como etapa KNN entre FTS5 y el índice de dimensiones cuando
+  la extensión cargó. Sin extensión, el sistema degrada a
+  FTS5+dims sin cambios. Verificado: demo híbrida con 2 filas en
+  `engram_vec` y vecino KNN correcto; el test C afirma el conteo
+  vec0 solo si la extensión cargó en ese entorno.
+- Desviaciones aceptadas y declaradas: `hash` sin UNIQUE en
+  `script_versions` (re-guardar el mismo cuerpo crea versión nueva
+  con el mismo hash; con UNIQUE el CLI de scripts falla),
+  `recalls.session_id` NULL sin sesión, `bytecode` siempre NULL
+  (se guarda la fuente) y `aprobado` siempre 0. Queda además
+  `schema_migrations.aplicada_en` REAL y `engram_vectors` BLOB en
+  paralelo a `engram_vec`.
+
+Sigue pendiente, declarado: esas desviaciones menores, un modelo
+semántico propio empaquetado, event-driven (H3 con sinapsis),
+solver midpoint/RK4 verdadero y backends de hardware. Suite:
+`make test` verde (43 de frontend), ASan/UBSan limpios.
