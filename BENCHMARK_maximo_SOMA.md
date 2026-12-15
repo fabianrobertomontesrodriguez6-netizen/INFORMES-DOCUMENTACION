@@ -138,3 +138,32 @@ a 2.79 GHz en los 4 hilos). Nada de esto limita el uso científico
 previsto (redes de 10³–10⁵ neuronas); el cuarto de cerebro queda a
 unas 5–6 órdenes de magnitud, fuera del alcance de cualquier PC
 única comparable.
+
+## 8. Actualización: generador O(E) (salto geométrico)
+
+La generación `random`/`spatial`/`layered` ya no barre los N² pares:
+por fila salta geométricamente entre candidatos (spatial con
+envolvente + thinning exacto; layered solo visita el bloque de la
+capa siguiente). Misma distribución, distinto consumo de RNG (las
+semillas cambian de realización; el espejo VM replica el algoritmo
+y la equivalencia C↔VM sigue fijada por tests).
+
+| Escala | Antes O(N²) | Ahora O(E) |
+|---|---|---|
+| 100k neuronas, E≈10⁶ (duración 1 ms) | ~49 s de generación | **0.42 s wall total** |
+| 200k neuronas, E≈10⁶ (duración 10 ms) | 192.8 s wall, RSS 216 MB | **1.94 s wall**, RSS 221 MB |
+| Marginal por paso a 100k/E≈10⁶ | 17.45 ms/paso | 17.76 ms/paso (sin cambio) |
+
+Consecuencias para el techo de esta PC:
+
+- La generación deja de ser el muro: 1M de neuronas con E=10⁷
+  (p=10⁻⁵) serían ~10⁷ saltos geométricos (≲1 s) + 10⁶ filas.
+- El nuevo muro a escala grande es la **simulación**: el tick a
+  10⁶ sinapsis cuesta ~17.8 ms/paso; a 10⁷ sinapsis, ~180 ms/paso
+  extrapolado (~3 min por segundo biológico). La RAM acompaña:
+  ~190 B/sinapsis → 10⁷ sinapsis ≈ 2 GB de los 7.6 GiB.
+- El cuarto de cerebro sigue inviable, ahora por memoria y por
+  tiempo de simulación (no por generación): solo el estado
+  neuronal serían ~3 TB y el barrido por paso, inconmensurable.
+  Generar su conectividad esparsa tipo cerebro (2.5×10¹³ sinapsis)
+  costaría ~5 PB de memoria de sinapsis.

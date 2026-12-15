@@ -524,3 +524,21 @@ en par/red (ya hay midpoint/RK4 verdaderos en neurona única LIF y
 en par/red con la corriente congelada por paso) y backends de
 hardware. Suite:
 `make test` verde (43 de frontend), ASan/UBSan limpios.
+
+## 19. Actualización: generador O(E) de conectividad
+
+`random`/`spatial`/`layered` ya no barre los N² pares: por fila
+salta geométricamente entre candidatos Bernoulli(p) (spatial con
+envolvente p y thinning exp(−d/σ) exacto; layered solo visita el
+bloque de la capa siguiente). Misma distribución por par; el
+consumo de RNG cambia (las semillas producen otra realización:
+conteos fijados actualizados, p. ej. 10056 sinapsis a N=1000/p=0.01
+y 1026 a N=100/p=0.1; el ejemplo 5 con p=1 no cambia). El espejo
+VM replica el algoritmo y la equivalencia C↔VM sigue fijada por
+tests en las cinco topologías. Medido en esta PC: generación a
+100k neuronas de ~49 s a **0.42 s** de wall total, y a 200k de
+192.8 s a **1.94 s** con la misma RSS (~216 MB); el marginal de
+simulación por paso no cambia (17.8 ms/paso a 10⁶ sinapsis). El
+techo práctico pasa a ser memoria/simulación en vez de generación
+(ver `BENCHMARK_maximo_SOMA.md` §8). Casos densos p≥1 conservan el
+barrido directo (ahí E≈N² y no hay nada que ahorrar).
