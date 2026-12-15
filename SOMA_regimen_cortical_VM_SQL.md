@@ -140,7 +140,8 @@ corrida de referencia).
   índice de instrucción, validados), con bucle de cuenta atrás en tests.
 - **Compilador `.soma` → VM** (`src/soma/vm_codegen.py`, comando
   `soma vmrun`): soporta una neurona LIF por defecto, par con sinapsis
-  chemical y networks pequeñas (≤64, totalmente conectadas). Rechaza con
+  chemical y networks pequeñas (≤64, replicando la generación por
+  semilla de la vía C: mismos conteos por neurona). Rechaza con
   mensaje claro lo que el corte VM aún no expresa: Izhikevich, sinapsis
   basic y parámetros LIF no por defecto. Ejemplo verificado: `vmrun`
   sobre el ejemplo 1 imprime `4` (spikes), igual que la vía C.
