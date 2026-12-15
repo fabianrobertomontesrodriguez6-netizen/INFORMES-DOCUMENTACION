@@ -273,3 +273,42 @@ embeddings semánticos externos, el resto de opcodes de §4.7,
 event-driven (H3 con sinapsis), régimen cortical robusto, bench a
 100k con sinapsis, validación NEURON y backends de hardware. Suite:
 `make test` verde (40 de frontend), ASan/UBSan limpios.
+
+## 13. Actualización: resto de opcodes §4.7 (control, locales, red, E/S, nativos)
+
+Con esto, todos los grupos de la tabla §4.7 tienen implementación:
+
+- **Llamadas:** `CALL k`/`RETURN` con pila de frames (máx. 64; la
+  recursión descontrolada frena con error, no con stack overflow).
+  `LOAD`/`STORE s`: 32 slots locales por frame, particionados por
+  profundidad (la subrutina no toca los locales del llamante; esto
+  está fijado por test: 42 sobrevive a una llamada anidada que
+  escribe su slot 0 con 7).
+- **`LOOP k`:** contador en el tope de la pila; lo decrementa y
+  salta si queda > 0 (el cuerpo corre al menos una vez y el contador
+  se consume al llegar a 0). Ejemplo: `examples/vm_control_demo.txt`.
+- **`READ_LAYER`:** push del nº de neuronas del mismo modelo que la
+  indicada (tamaño de su capa). **`SET_PARAM`** (ids 0 i_ext,
+  1 v_thresh, 2 tau_m, 3 i_dend) fija parámetros en vivo con error
+  si el modelo no los soporta (p. ej. tau_m en Izhikevich).
+- **E/S:** `INPUT` lee un número por línea de stdin (EOF o línea no
+  numérica = error; fijado por CLI con pipe y con `</dev/null`).
+  **`ACT`** fija `base_ext` (a diferencia de `EXCITE`, que suma).
+- **`NATIVE_CALL idx argc`** con registro chico: sin/cos/sqrt/exp/
+  log/abs/min/max (errores de dominio y de índice desconocido
+  fijados). El ensamblador empaqueta `idx*10000+argc`.
+- **Depuración:** `TRACE 0|1` vuelca pc/opcode/sp/profundidad a
+  stderr (no contamina la salida del programa) y `BREAK` detiene con
+  éxito sin ejecutar el resto.
+
+Declarado fuera de esta ola: el compilador `.soma` no emite
+CALL/LOOP/NATIVE_CALL (no hay sintaxis en el frontend para ellos;
+son opcodes del ensamblador, como las colecciones), y las locales
+no se persisten en snapshot (son estado de ejecución, igual que la
+pila). Suite: `make test` verde (40 de frontend), ASan/UBSan
+limpios.
+
+Sigue pendiente, declarado: la forma literal del Apéndice B,
+embeddings semánticos externos con p95 in-process, event-driven
+(H3 con sinapsis), régimen cortical robusto, bench a 100k con
+sinapsis, validación NEURON y backends de hardware (GPU/Loihi/SpiNNaker).
