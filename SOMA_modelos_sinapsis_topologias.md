@@ -143,3 +143,44 @@ Queda fijada en `tests/test_synapse.c` y `tests/test_neuron.c`:
 siendo nítida por debajo de ~105 pA (sin ventana ancha), pero una vez
 activa, el CV≈1 se mantiene en todo el rango y la adaptación fuerte
 comprime las tasas a la banda baja 3.6–7.5 Hz.
+
+## 10. Actualización: paridad VM↔C, replay muestreado y procedencia
+
+Ola siguiente de cierre de huecos (pendientes declarados en §5.9):
+
+- **Topologías en VM:** el compilador `.soma`→VM ya no genera siempre
+  red aleatoria: replica las cinco topologías de `sim_run_network`
+  (mismo orden de sorteo del RNG de conectividad y de heterogeneidad,
+  misma lista de aristas). Verificado por test de equivalencia exacta:
+  conteos de spikes **por neurona** idénticos entre `soma run` y
+  `soma vmrun` en una red por topología. Antes, un programa con
+  `topology: spatial` divergía en silencio entre vías.
+- **Dinámicas en VM:** opcodes `SET_PLASTICITY` (pairwise/triplet/BCM),
+  `SET_HOMEOSTASIS` y `SET_PRUNING`; el tick VM espeja las fases de la
+  red C (pre→post en triplet, post→pre en BCM, poda al final del paso).
+  Equivalencia exacta también fijada por test (triplet, BCM y
+  homeostasis+poda sobre la misma red). De paso se corrigió el codegen
+  C, que ignoraba `prune_w_threshold` declarado en `.soma`.
+- **Modelos en VM:** AdEx, Hodgkin-Huxley y bicompartimental dejan de
+  rechazarse (`NEW_NEURON_ADEX/HH/MULTI2`, snapshot persistente de los
+  cinco tipos) y `SET_DT` fija el paso de la VM (antes un `dt ≠ 0.1`
+  divergía en silencio; ahora se honra y se testea).
+- **Replay muestreado:** `MEM_REPLAY [k]` refuerza una muestra sin
+  reemplazo de los engramas del log de recuperaciones, ponderada por
+  su nº de recuperaciones; sin límite, el 10% (mínimo 1). Sintaxis
+  `replay limite = k` en `.soma`. Fijado: con 20 engramas recuperados,
+  `MEM_REPLAY 3` refuerza exactamente 3 a +0.05.
+- **Sesiones:** `SESSION_OPEN` falla con conflicto si el cuerpo ya
+  tiene una sesión abierta (además del bloqueo optimista al
+  commitear, que se mantiene).
+- **Procedencia de scripts:** columnas `parent_hash` y `author` en
+  `scripts` y `script_versions` (migraciones incluidas). Autor por
+  argumento, `$SOMA_AUTHOR` o `unknown`; padre, el hash de la versión
+  anterior. Consultable con `soma_sim script-info DB NOMBRE` y fijado
+  en tests C y de CLI.
+
+Sigue pendiente, declarado: el esquema SQL completo del Apéndice B con
+semántica por tabla, embeddings semánticos reales con búsqueda
+indexada, colecciones de §4.7, el monitor `record`, el event-driven
+(§5.4) y los backends GPU/Loihi/SpiNNaker. Suite: `make test` verde
+con 37 tests de frontend; ASan/UBSan limpios.
