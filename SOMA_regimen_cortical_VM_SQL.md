@@ -207,7 +207,7 @@ STDP. Scripts **versionados con hash** FNV-1a (tabla `script_versions`,
 anterior. El compilador `.soma`→VM ya no rechaza parámetros no-default,
 Izhikevich ni basic: `vmrun` sobre los ejemplos 1/2/3 reproduce los
 conteos de la vía C (4 / 5 / 4+4 spikes). Tests C nuevos
-(`test_vm_v2_ops`) y 25 de frontend en verde; ASan limpio.
+(`test_vm_v2_ops`) y 26 de frontend en verde; ASan limpio.
 
 **Barrido de robustez del preset cortical** (N=1000, 500 ms, resto del
 preset fijo; tasa/CV/sync medidos sobre el CSV de spikes):
@@ -226,13 +226,37 @@ activación. Ensanchar la ventana de verdad requeriría ruido temporal
 correlado o adaptación homeostática lenta activa sobre la tasa — fuera
 de este corte, documentado como pendiente.
 
+## Actualización memoria híbrida + bloqueo optimista
+
+- **Embeddings por hashing** (64 dims, tokens con signo por FNV-1a,
+  normalizados) almacenados por engrama en `engram_vectors` desde
+  `MEM_STORE`, con backfill al abrir DBs antiguas. No son embeddings
+  semánticos de lenguaje: son el vectorizador determinista del prototipo.
+- **`MEM_RECALL_HYBRID "txt" k`** — score = 0.7·(cos+1)/2 + 0.3·hit
+  textual, orden descendente, imprime los top-k y loguea cada
+  recuperación en `recalls`. En la demo (`vm_hybrid_demo.txt`):
+  «gato» puntúa 0.897 frente a 0.35 de «perro blanco» a igual saliencia.
+- **`MEM_REPLAY`** — refuerza +0.05 por recuperación registrada
+  (tope 1.0) los engramas presentes en el log y audita en
+  `consolidations.replayed`. Es la consolidación por replay en su forma
+  mínima: promueve lo recuperado, no muestrea episodios ni fusiona
+  representaciones (§5.5 completo).
+- **Bloqueo optimista multi-proceso:** la versión del cerebro vive en
+  `brains`; `SESSION_OPEN` la lee y `TX_COMMIT` solo progresa si sigue
+  igual (`UPDATE ... WHERE version=?`), en caso contrario rollback +
+  error «conflicto de version optimista». Verificado con dos VMs
+  intercaladas sobre la misma DB en `test_vm.c`.
+- **Lenguaje:** `recuperar_hibrido "txt" limite = k` y `replay` como
+  sentencias de cuerpo compilables a VM (tests de parser/codegen).
+
 ## Pendiente tras esto
 
-- VM/memoria: esquema SQL completo del Apéndice B (capas, sesiones con
-  bloqueo optimista multi-proceso —hoy la versión se incrementa pero no
-  se detectan conflictos entre procesos—, scripts con procedencia
-  completa), recuperación híbrida con vectores/embeddings y
-  consolidación por replay sobre episodios (§5.5).
+- VM/memoria: esquema SQL completo del Apéndice B (capas y demás tablas
+  con semántica propia, procedimientos), embeddings semánticos reales
+  con búsqueda indexada (hoy: bruta sobre vectores de hashing),
+  consolidación por replay de episodios con muestreo (§5.5), y
+  procedencia completa de scripts (hash padre, autor) más allá de
+  versión/hash actuales.
 - Régimen cortical a tasas bajas sostenidas lejos del punto crítico
   (aquí dependemos de estar cerca de la transición; ruido+adaptación
   amplían la ventana, no la hacen infinita).
