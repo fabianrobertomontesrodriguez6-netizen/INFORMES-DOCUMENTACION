@@ -312,3 +312,38 @@ Sigue pendiente, declarado: la forma literal del Apéndice B,
 embeddings semánticos externos con p95 in-process, event-driven
 (H3 con sinapsis), régimen cortical robusto, bench a 100k con
 sinapsis, validación NEURON y backends de hardware (GPU/Loihi/SpiNNaker).
+
+## 14. Actualización: `engrams` literal y p95 in-process medido
+
+- **Columnas del Apéndice B en `engrams`** (CREATE nuevo + migraciones
+  para DBs existentes): `brain_id` (cuerpo de la sesión abierta, o
+  `'default'` sin sesión), `tipo` con CHECK de los seis tipos
+  (`episodica/semantica/procedimental/asociativa/identidad/emocional`),
+  `procedencia` (`session:<id>` si había sesión), `veces_acceso`,
+  `ultimo_acceso` y `creado_en`. `MEM_STORE "txt" [tipo]` acepta el
+  código de tipo tras la cadena (error si está fuera de 0..5), y
+  la sintaxis de cuerpo `recordar "txt" como procedimental
+  saliencia = 0.8` (§4.5) ya parsea y compila a ese operandos; tipo
+  inválido es error de sintaxis con línea:columna. Cada
+  `MEM_RECALL`/híbrida exitosa incrementa `veces_acceso` y fija
+  `ultimo_acceso`. Fijado por tests C (consultas SQL directas) y de
+  frontend. Desviaciones que quedan: el contenido se llama `text`
+  (no `contenido`) y la saliencia `score` (no `saliencia`); las
+  sesiones no tienen aún `brain_id`/`session_id` TEXT del diseño.
+- **p95 de recuperación in-process:** nuevo
+  `benchmarks/bench_recovery_inprocess.py` (+ su C enlazado con la
+  VM): misma VM abierta, calentamiento fuera de la medición,
+  31 consultas selectivas sobre 10⁴ engramas →
+  **p50 5.4 ms, p95 7.0 ms**, dentro del objetivo < 50 ms de §5.7.
+  El benchmark de proceso completo sigue en 44–122 ms porque
+  incluye arranque y chequeos de backfill al abrir: el cuello no es
+  la consulta, es abrir la BD. Eso deja la mitad de recuperación de
+  H3 medida y cumplida como operación; queda abierto optimizar la
+  apertura (la sesión larga de un cuerpo vivo no paga ese coste).
+
+Sigue pendiente, declarado: el resto de la forma literal del
+Apéndice B (nombres `contenido`/`saliencia`, sesiones por
+`brain_id`), embeddings semánticos de modelo externo, event-driven
+(H3 con sinapsis), régimen cortical robusto, bench a 100k con
+sinapsis, validación NEURON y backends de hardware. Suite:
+`make test` verde (41 de frontend), ASan/UBSan limpios.
