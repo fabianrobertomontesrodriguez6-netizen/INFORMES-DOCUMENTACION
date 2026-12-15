@@ -529,7 +529,7 @@ Dos modos: **embebido** (un ejecutable `soma` + un archivo `.db`, ideal para des
 
 Esta sección distingue el diseño objetivo (§4.7, §5.1–§5.8) del estado real del prototipo a la fecha, para que ningún lector confunda la arquitectura propuesta con lo ya construido.
 
-**Implementado y verificado** (repositorio `Soma`; `make test` verde: tests C, CLI y 18 tests del frontend):
+**Implementado y verificado** (repositorio `Soma`; `make test` verde: tests C, CLI y 23 tests del frontend):
 
 - **Frontend** Python: lexer, parser recursivo descendente y codegen a C; `soma run <archivo.soma>` ejecuta programas de una neurona (LIF/Izhikevich), pares pre→post y redes, escribiendo CSV completo o por eventos (`--spikes`).
 - **Runtime C11** (`soma_sim`): neuronas LIF e Izhikevich; sinapsis basic con retardo y chemical AMPA (doble exponencial con retardo); STDP pairwise cableado en par y red, con el peso escalando la conductancia; red recurrente reproducible por semilla con balance excitación/inhibición (fracción inhibidora con reversal y conductancia propias, heterogeneidad por neurona/sinapsis e inhibición rápida); VM de pila mínima en C (subconjunto de opcodes de §4.7, ensamblador de texto como formato fuente) con persistencia de engramas en SQLite (`MEM_STORE`/`MEM_RECALL`, verificada entre sesiones).
