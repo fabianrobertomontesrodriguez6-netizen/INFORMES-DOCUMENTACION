@@ -513,10 +513,13 @@ Cierra las tres desviaciones declaradas en §17 (ts REAL,
   con el mismo hash; con UNIQUE el CLI de scripts falla),
   `recalls.session_id` NULL sin sesión, `bytecode` siempre NULL
   (se guarda la fuente) y `aprobado` siempre 0. Queda además
-  `schema_migrations.aplicada_en` REAL y `engram_vectors` BLOB en
-  paralelo a `engram_vec`.
+  `engram_vectors` BLOB en paralelo a `engram_vec`. (Cierre
+  posterior, mismo día: `schema_migrations.aplicada_en` también
+  pasó a TEXT con su migración; no queda ningún ts REAL.)
 
 Sigue pendiente, declarado: esas desviaciones menores, un modelo
 semántico propio empaquetado, event-driven (H3 con sinapsis),
-solver midpoint/RK4 verdadero y backends de hardware. Suite:
+solver midpoint/RK4 con corrientes variables por etapa en par/red
+(ya hay midpoint/RK4 verdaderos en neurona única LIF vía C, con
+rechazo explícito en el resto) y backends de hardware. Suite:
 `make test` verde (43 de frontend), ASan/UBSan limpios.
