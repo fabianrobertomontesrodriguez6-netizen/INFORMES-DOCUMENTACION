@@ -108,3 +108,38 @@ y queda como trabajo futuro con los números que lo justifican.
 - **Repo de código publicado**: https://github.com/fabianrobertomontesrodriguez6-netizen/SOMA
   (público, rama `main`). La documentación sigue en este repositorio
   (`INFORMES-DOCUMENTACION`), como biblioteca separada del código.
+
+## 9. Actualización: tests fijados y barrido cortical
+
+La re-verificación independiente detectó que la ola de modelos/sinapsis/
+plasticidad/topologías funcionaba pero **no estaba fijada por tests C**.
+Queda fijada en `tests/test_synapse.c` y `tests/test_neuron.c`:
+
+- **NMDA:** ratio de corriente con/sin bloqueo Mg²⁺ a −20 mV igual a
+  `B(−20)` analítico (tol. 1e-9); par NMDA con pico post a 59.4 ms.
+- **GABA/electrical/dopamina (par):** GABA-A (preset del núcleo, reversal
+  −80) y GABA-B (−90, lento) dejan el post en 0; electrical con g=5 da
+  3 spikes en el lado conducido y 0 en el otro en ambos sentidos (la
+  bidireccionalidad se ve como carga: 4→3); dopamina 0 congela `w` en
+  0.5 exacto y w crece con el factor (3 > 1 > 0).
+- **Triplet/BCM (unidad):** la ráfaga (r_post2=1) potencia exactamente el
+  doble que el caso aislado; BCM sube/baja según actividad vs umbral con
+  valores cerrados.
+- **Topologías:** smallworld (k=4) y scalefree (m=2) dan exactamente 400
+  aristas en N=200; spatial y layered recortan frente a la aleatoria.
+- **Homeostasis/poda:** con ventana de 2000 ms la homeostasis lleva los
+  spikes de 4550 a 3050 (el primer intento con ventana de 200 ms falló
+  por diseño del test: el estimador τ=1000 ms aún no había superado el
+  objetivo — corregido el test, no el mecanismo); la poda con umbral
+  0.6 elimina la recurrencia y reduce el total a igual nº de sinapsis.
+- **VM:** opcodes `NEW_SYNAPSE_GAP`/`NEW_SYNAPSE_NMDA_REV` con reversal
+  por sinapsis, `SET_DOPAMINE` (STDP escalado en el tick VM) y el
+  compilador VM emitiendo los kinds nuevos en par y red.
+
+**Barrido de robustez cortical** (preset con ruido+adaptación, N=1000,
+500 ms): con adaptación 25/80 las tasas son 0.3 Hz (i=90, colapso),
+17.3 Hz/CV 1.03 (i=115) y 34 Hz/CV 1.09 (i=140); con adaptación fuerte
+60/150, 3.6 Hz (i=115) y 7.5 Hz (i=140). Lectura: la transición sigue
+siendo nítida por debajo de ~105 pA (sin ventana ancha), pero una vez
+activa, el CV≈1 se mantiene en todo el rango y la adaptación fuerte
+comprime las tasas a la banda baja 3.6–7.5 Hz.
