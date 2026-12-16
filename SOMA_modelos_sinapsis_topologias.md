@@ -773,3 +773,44 @@ Suite: `make test` verde (137 de frontend), también con ASan/UBSan.
   baja de neuronas.
 
 Suite: `make test` verde (146 de frontend), también con ASan/UBSan.
+
+## 26. Actualización: aprender sin olvidar (2026-12-16)
+
+Aborda tres límites de la sección 25: demo frágil, regla de crecimiento
+escrita en cada programa y tareas mínimas.
+
+- **`calibrar(neurona)`:** simula una copia aislada de la neurona con sus
+  entradas al ritmo al que acaban de disparar y busca la mayor
+  conductancia con la que calla si falta alguna. En la tarea de la
+  sección 25, prototipo con 20 semillas: con fuerza inicial 7, 35 % de
+  aciertos sin calibrar y 87 % calibrando; igual de bien hasta 40.
+- **`aprender_caso(casos, entradas, salidas, r)`:** premia la sorpresa,
+  crea una neurona si la media del caso cae más de 0.5 por debajo de la
+  de sus partes, y deja intactas las conexiones directas al practicar un
+  caso que ya tiene neurona.
+- **Plasticidad por conexión** (`plasticidad`, `fijar_plasticidad`), en
+  todos los modos de plasticidad de la VM y guardada en el snapshot.
+- **Tarea:** 8 señales sueltas con una de 4 respuestas y, después, 10
+  parejas cuya respuesta nunca es la de sus partes; todo al azar según
+  la semilla. Examen con poco ruido, media de 40 semillas no usadas para
+  ajustar:
+
+  | | Sueltas, antes | Sueltas, al final | Parejas |
+  |---|---|---|---|
+  | `aprender_caso` | 99.6 % | 97.4 % (mín. 88) | 93.4 % (mín. 80) |
+  | Solo R-STDP con sorpresa | 99.6 % | 49.4 % (mín. 18) | 65.5 % (mín. 38) |
+
+  El control muestra olvido catastrófico: aprender las parejas borra la
+  mitad de lo que sabía.
+- **Alternativas medidas (10 semillas):** congelar las conexiones al
+  crecer acierta algo más, pero al cambiar dos reglas se queda en 70 %
+  frente a 89 %. Crecer por una sorpresa puntual creaba el triple de
+  neuronas y no pasaba del 42 %.
+- **Robustez** (versión reducida, 10 semillas): entre 95 y 100 % con
+  conexiones directas de 10 a 30 nS; 80 % con 40 nS y 70 % con 60.
+- **Límites:** memoriza casos, uno por neurona; no generaliza a
+  combinaciones no vistas ni aprende secuencias. La neurona de cada caso
+  supone que sus entradas empiezan a la vez. El umbral para crecer es
+  una constante, aunque entre −0.4 y −1 el prototipo no cambiaba.
+
+Suite: `make test` verde (154 de frontend), también con ASan/UBSan.
