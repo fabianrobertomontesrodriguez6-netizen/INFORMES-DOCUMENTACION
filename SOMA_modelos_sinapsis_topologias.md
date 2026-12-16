@@ -605,3 +605,59 @@ ya tenía; solo vía `soma vmrun` (la vía C lo rechaza con su mensaje).
 Sigue pendiente, declarado: argumentos por nombre, `nulo`, listas y
 diccionarios, textos como valores y salida de texto. Suite:
 `make test` verde (80 de frontend); `test_vm` limpio con ASan/UBSan.
+
+## 22. Actualización: textos como valores (2026-12-16)
+
+Cierra los «textos como valores y salida de texto» que la sección 21
+dejaba pendientes. Solo vía `soma vmrun`.
+
+- **Lenguaje:** un valor es un número o un texto, en variables,
+  parámetros, `+`, comparaciones, condiciones e `imprimir`. Funciones
+  nuevas: `leer_texto`, `hay_entrada`, `texto`, `numero`, `es_numero`,
+  `longitud`, `contiene`, `minusculas`, `recuperar_texto` y
+  `recuperar_similar`. El texto de `recordar` y `recuperar*` puede ser
+  cualquier expresión. No hay conversiones implícitas: sumar un texto y
+  un número es un error con línea y columna.
+- **Representación:** la pila sigue siendo de `double`. Un texto es un
+  NaN con etiqueta propia y el índice de su contenido; la VM normaliza
+  los NaN que llegan de fuera, así que una entrada como `nan(0x4...)`
+  no puede hacerse pasar por un texto. Las operaciones numéricas
+  rechazan los textos en un único punto (`vm_pop`).
+- **Memoria:** recolector de marcado y barrido entre instrucciones, con
+  límites de 1 MiB por texto y 64 MiB en total. Un test genera unos
+  400 MB de textos temporales sin alcanzar el límite.
+- **Opcodes:** `PUSH_TEXT`, `INPUT_TEXT`, `INPUT_READY`,
+  `MEM_RECALL_TEXT` y `MEM_RECALL_SIMILAR`; los `MEM_*` existentes
+  aceptan el texto desde la pila.
+- **Fallos anteriores encontrados y corregidos:**
+  - `%` y `_` actuaban como comodines al recuperar: `"100%cien"`
+    encontraba «100 por cien».
+  - La búsqueda híbrida partía las palabras en las letras con tilde o
+    eñe, y buscar «ñandú» no encontraba «ñandú».
+  - Un script lanzado con `ejecutar` heredaba la entrada estándar y
+    podía leer las líneas destinadas al programa que lo llamaba.
+- **Cambio de conducta:** `\` inicia un escape en los textos de `.soma`
+  (antes era literal), como pide el Apéndice A.
+- **Recuperación:**
+  - La búsqueda literal ignora mayúsculas también en letras con tilde
+    (`LIKE` solo lo hace en ASCII) y ya no limita la consulta a 50 000
+    bytes.
+  - El embedding por hashing (v3) normaliza las palabras en vez de
+    partirlas en las tildes. Los vectores guardados se recalculan una
+    vez al abrir la base. Al hacerlo apareció otro fallo: vec0 rechaza
+    `INSERT OR REPLACE`, así que su índice se vacía y se copia entero.
+  - `recuperar_similar` devuelve `""` si ningún recuerdo comparte una
+    palabra con contenido con la consulta (lista de palabras comunes,
+    plurales y raíz aparente). Con embedder externo basta también un
+    coseno de 0.5 (`SOMA_SIMILAR_MIN`); el del hashing es demasiado
+    ruidoso para servir de umbral.
+- **Límites conocidos:** sin embedder externo no hay sinónimos, y la
+  raíz aparente puede relacionar palabras distintas (`libro`/`libre`).
+- **Fijado por test:** 26 tests (`TestTexts`) y `test_vm_texts` en C.
+- **Demo:** `examples/vm_dialogo_demo.soma` guarda lo que se le cuenta
+  y responde con el recuerdo más relacionado, también en una ejecución
+  posterior. Recupera frases guardadas; no genera respuestas propias.
+
+Sigue pendiente, declarado: listas y diccionarios, `nulo`, argumentos
+por nombre, y subcadenas y reemplazo de textos. Suite: `make test`
+verde (106 de frontend), también con ASan/UBSan.
