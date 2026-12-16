@@ -542,3 +542,61 @@ simulación por paso no cambia (17.8 ms/paso a 10⁶ sinapsis). El
 techo práctico pasa a ser memoria/simulación en vez de generación
 (ver `BENCHMARK_maximo_SOMA.md` §8). Casos densos p≥1 conservan el
 barrido directo (ahí E≈N² y no hay nada que ahorrar).
+
+## 20. Actualización: control de flujo en el cuerpo (2026-12-16)
+
+El cuerpo de un `.soma` deja de ser una lista fija de sentencias. La
+sintaxis sigue el Apéndice A de la tesis y compila a opcodes que la VM
+ya tenía; solo vía `soma vmrun` (la vía C lo rechaza con su mensaje).
+
+- **Lenguaje:** `[var] x = expr`, `si`/`sino`/`sino si`, `mientras`,
+  `para i en rango(inicio, fin, paso)`, `imprimir(...)` y comentarios
+  `#`. Expresiones con la precedencia del Apéndice A y lecturas
+  `spikes(i)`, `voltaje(i)`, `recuperar("txt")` y `leer_entrada()`,
+  más las ocho funciones de `NATIVE_CALL`. `y`/`o` cortocircuitan con
+  saltos (los opcodes `AND`/`OR` evalúan ambos lados).
+- **Cambio de conducta:** una palabra desconocida en el nivel superior
+  es un error con línea y columna. Antes se saltaba en silencio, y una
+  errata como `mientra c { ... }` ejecutaba el bloque una vez. Dentro
+  de los bloques declarativos se sigue ignorando.
+- **Fijado por test:** 15 tests (`TestBodyControl`), entre ellos que
+  1000 vueltas de `pensar 1` dan los mismos spikes y voltaje que
+  `pensar 1000`, y que 300 vueltas con casi todas las sentencias no
+  desbordan la pila de 256 huecos.
+- **Demo:** `examples/vm_aprende_demo.soma` ajusta su corriente hasta
+  disparar 10 veces cada 200 ms (260 pA en 11 intentos) y guarda un
+  engrama. Es un controlador proporcional escrito en el lenguaje, no
+  plasticidad sináptica.
+- NEURON pasa a instalarse en `.venv/` dentro del repo (el venv de
+  `/tmp` se había borrado); la validación repite Δv=0.023 mV y
+  Δcruce=0.05 ms.
+
+## 21. Actualización: funciones `fn`/`retorna` (2026-12-16)
+
+- **Lenguaje:** `fn nombre(params) { ... }` en el nivel superior, con
+  valores por defecto constantes y anotaciones `entero`/`decimal`/
+  `booleano` (documentales, sin comprobar). Recursión directa y mutua;
+  el orden de declaración no importa. Sin `retorna`, el valor es 0.
+- **Ámbito (decisión propia; la tesis no lo define):** asignar dentro
+  de una `fn` crea una local de esa llamada y las globales son de solo
+  lectura, por familiaridad con Python (P1). El compilador exige que
+  toda local tenga valor antes de usarse, porque la VM no limpia los
+  locales entre llamadas y se leería el de una anterior.
+- **Errores:** los de sintaxis y uso (aridad, función o variable
+  desconocida, parámetro repetido, `retorna` fuera de `fn` o dentro de
+  `en_transaccion`, exceso de locales) llevan línea y columna.
+- **Dos fallos anteriores encontrados y corregidos:**
+  - La VM admite 64 llamadas anidadas, pero `vm->locals` reservaba 64
+    marcos contando el principal: a profundidad 64, `LOAD`/`STORE`
+    accedían fuera del array. Confirmado con UBSan (`index 2048 out of
+    bounds`) y fijado por test C a la profundidad máxima exacta.
+  - El CLI mostraba un volcado de Python ante un error de sintaxis:
+    capturaba el `SyntaxError` de Python y no el del parser de Soma.
+- **Fijado por test:** 18 tests (`TestFunctions`).
+- **Demo:** `examples/vm_funciones_demo.soma` busca por bisección
+  recursiva la corriente que da 60 Hz (300.879 pA).
+
+Sigue pendiente, declarado: argumentos por nombre, `nulo`, listas y
+diccionarios, textos como valores y salida de texto, y línea/columna en
+los errores de ejecución de la VM (solo dan el mensaje). Suite:
+`make test` verde (78 de frontend); `test_vm` limpio con ASan/UBSan.
