@@ -584,19 +584,24 @@ ya tenía; solo vía `soma vmrun` (la vía C lo rechaza con su mensaje).
   locales entre llamadas y se leería el de una anterior.
 - **Errores:** los de sintaxis y uso (aridad, función o variable
   desconocida, parámetro repetido, `retorna` fuera de `fn` o dentro de
-  `en_transaccion`, exceso de locales) llevan línea y columna.
-- **Dos fallos anteriores encontrados y corregidos:**
+  `en_transaccion`, exceso de locales) llevan línea y columna. También
+  los de ejecución (`error VM l4:c16: division por cero`): el compilador
+  anota cada instrucción con una marca `#@línea:columna`, que el
+  ensamblador guarda y la VM devuelve con `vm_error_position`.
+- **Tres fallos anteriores encontrados y corregidos:**
   - La VM admite 64 llamadas anidadas, pero `vm->locals` reservaba 64
     marcos contando el principal: a profundidad 64, `LOAD`/`STORE`
     accedían fuera del array. Confirmado con UBSan (`index 2048 out of
     bounds`) y fijado por test C a la profundidad máxima exacta.
   - El CLI mostraba un volcado de Python ante un error de sintaxis:
     capturaba el `SyntaxError` de Python y no el del parser de Soma.
-- **Fijado por test:** 18 tests (`TestFunctions`).
+  - El ensamblador tomaba por comentario un `#` dentro de un texto, y
+    `recordar "tarea #1"` no ensamblaba.
+- **Fijado por test:** 20 tests (`TestFunctions`) y dos bloques en
+  `test_vm.c` (profundidad máxima y posición de errores).
 - **Demo:** `examples/vm_funciones_demo.soma` busca por bisección
   recursiva la corriente que da 60 Hz (300.879 pA).
 
 Sigue pendiente, declarado: argumentos por nombre, `nulo`, listas y
-diccionarios, textos como valores y salida de texto, y línea/columna en
-los errores de ejecución de la VM (solo dan el mensaje). Suite:
-`make test` verde (78 de frontend); `test_vm` limpio con ASan/UBSan.
+diccionarios, textos como valores y salida de texto. Suite:
+`make test` verde (80 de frontend); `test_vm` limpio con ASan/UBSan.
