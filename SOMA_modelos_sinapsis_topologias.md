@@ -691,15 +691,17 @@ verde (110 de frontend), también con ASan/UBSan.
   límite que 64 MiB en total, recogidos por el mismo recolector que los
   textos, también si se contienen a sí mismos. Los diccionarios usan un
   índice hash y conservan el orden de inserción.
-- **Verificación:** 17 tests (`TestCollections`), un bloque en C y 400
+- **Verificación:** 18 tests (`TestCollections`), un bloque en C y 400
   programas aleatorios comparados con Python: 14 853 resultados iguales,
   con ASan/UBSan y el recolector forzado en cada instrucción.
 - **Coste medido:** un millón de `agregar` en 0.26 s; un diccionario de
   200 000 claves, llenado y leído, en 0.47 s (proceso completo).
-- **Arreglado:** un error de sintaxis al final del fichero decía `l0:c0`.
+- **Arreglado:** un error de sintaxis al final del fichero decía `l0:c0`,
+  y una expresión con cientos de niveles sacaba un volcado de Python.
+  Otros 20 000 programas mal formados al azar no provocan ninguno.
 - **Demo:** `examples/vm_listas_demo.soma`, respuesta de una neurona LIF a
   cinco corrientes (dispara desde 200 pA).
 
 Sigue pendiente, declarado: `nulo`, argumentos por nombre, acceso con
-punto y guardar colecciones en la memoria. Suite: `make test` verde (127
+punto y guardar colecciones en la memoria. Suite: `make test` verde (128
 de frontend), también con ASan/UBSan.
