@@ -647,17 +647,30 @@ dejaba pendientes. Solo vía `soma vmrun`.
     vez al abrir la base. Al hacerlo apareció otro fallo: vec0 rechaza
     `INSERT OR REPLACE`, así que su índice se vacía y se copia entero.
   - `recuperar_similar` devuelve `""` si ningún recuerdo comparte una
-    palabra con contenido con la consulta (lista de palabras comunes,
-    plurales y raíz aparente). Con embedder externo basta también un
+    palabra con contenido con la consulta. Con embedder externo basta también un
     coseno de 0.5 (`SOMA_SIMILAR_MIN`); el del hashing es demasiado
     ruidoso para servir de umbral.
-- **Límites conocidos:** sin embedder externo no hay sinónimos, y la
-  raíz aparente puede relacionar palabras distintas (`libro`/`libre`).
-- **Fijado por test:** 26 tests (`TestTexts`) y `test_vm_texts` en C.
+- **Léxico español** (`src/runtime/lexicon.c`, sin dependencias):
+  - Formas: autómata mínimo de 0.5 MB con unas 567 000 formas y su lema,
+    compilado del diccionario hunspell. Relaciona `llamo` con `llama` y
+    separa `libro` de `libre`.
+  - Sinónimos: OpenThesaurus-es filtrado por solapamiento de vecinos
+    (coche/automóvil 0.73; llamar/gustar 0.10; umbral 0.20), más una
+    lista propia editable.
+  - Medida con pares de palabras elegidos a mano, en ambos sentidos: en
+    los usados para ajustar, 304 de 306 (146 de 306 sin léxico); en otros
+    que no se usaron para diseñarlo, 104 de 118. Estos últimos sirvieron
+    para corregir un defecto y añadir un sinónimo (antes, 100 de 118), así
+    que ya no son una prueba ciega. Casi todos los fallos que quedan son
+    palabras ambiguas (`vino`, de beber o de venir).
+  - Coste: unos 20 ms por consulta con 10⁴ engramas.
+- **Límites conocidos:** compara palabras, no el sentido de la frase. El
+  léxico no desambigua y solo cubre el español.
+- **Fijado por test:** 30 tests (`TestTexts`) y `test_vm_texts` en C.
 - **Demo:** `examples/vm_dialogo_demo.soma` guarda lo que se le cuenta
   y responde con el recuerdo más relacionado, también en una ejecución
   posterior. Recupera frases guardadas; no genera respuestas propias.
 
 Sigue pendiente, declarado: listas y diccionarios, `nulo`, argumentos
 por nombre, y subcadenas y reemplazo de textos. Suite: `make test`
-verde (106 de frontend), también con ASan/UBSan.
+verde (110 de frontend), también con ASan/UBSan.
