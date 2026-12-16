@@ -705,3 +705,36 @@ verde (110 de frontend), también con ASan/UBSan.
 Sigue pendiente, declarado: `nulo`, argumentos por nombre, acceso con
 punto y guardar colecciones en la memoria. Suite: `make test` verde (128
 de frontend), también con ASan/UBSan.
+
+## 24. Actualización: aprendizaje por recompensa y CI (2026-12-16)
+
+- **R-STDP con traza de elegibilidad:** con `aprender_con_recompensa(τ)`,
+  el STDP pairwise deja de cambiar el peso y se acumula en una traza
+  `e` que decae con τ. `recompensar(r)` aplica `w ← w + r·e` (con
+  límites) y borra las trazas. Las inhibidoras no aprenden. Solo VM.
+- **Red desde el programa:** `conectar(pre, post, nS)`, `conexion`,
+  `peso`, `fijar_peso`, y `azar`/`semilla` para explorar de forma
+  reproducible.
+- **Tarea de la demo:** dos señales y dos respuestas que se inhiben.
+  El programa solo dice si acertó. Tras 100 ensayos se invierte la
+  regla. Media de aciertos por bloque de 20 ensayos, 20 semillas:
+
+  | Condición | Regla 1 (bloques 1–5) | Regla inversa (bloques 1–5) |
+  |---|---|---|
+  | Con recompensa | 17.4 / 20 / 20 / 20 / 20 | 0.3 / 6.3 / 16.4 / 19.6 / 20 |
+  | Sin recompensa | 9.1 / 8.9 / 9.2 / 9.8 / 9.3 | 9.2 / 9.6 / 9.1 / 9.6 / 8.8 |
+  | Solo premio | 15.1 / 19.5 / 20 / 20 / 20 | 0 / 0 / 0 / 0 / 0 |
+  | Premio 1 s tarde, τ = 1000 ms | 15.8 / 20 / 20 / 20 / 20 | 0.5 / 5 / 9.9 / 13.7 / 18.4 |
+  | Premio 1 s tarde, τ = 200 ms | 9.2 / 9.3 / 10 / 11.2 / 10.8 | 7.4 / 8.6 / 8.2 / 8.9 / 8.7 |
+
+- **Alternativa descartada con datos:** acumular solo la parte causal
+  del STDP. Parecía evitar trazas negativas por actividad sin relación,
+  pero con el mismo ruido acaba en 16.1 y 15.8 aciertos frente a 20 y
+  20: premia también a la respuesta que no ganó.
+- **Alcance:** es una asociación de cuatro neuronas, no una tarea
+  compleja. Depende de que haya exploración: con poco ruido no consigue
+  invertir la regla. Los parámetros de la demo se eligieron con estas
+  mismas semillas.
+- **CI:** GitHub ejecuta la suite y la pasada ASan/UBSan en cada subida.
+
+Suite: `make test` verde (137 de frontend), también con ASan/UBSan.
