@@ -26,6 +26,7 @@ sigue en su propio repositorio; este guarda su documentación.
 |---|---|
 | `main` (esta) | Portada de la biblioteca: este README y las convenciones. No lleva documentos de proyecto. |
 | `documentacion-soma` | Documentos del proyecto **Soma** (tesis e informes del lenguaje de simulación neuronal). |
+| `documentacion-androide-m1` | Documentos del proyecto **Androide M1** (brazo biomecánico: diseño, FEM y ensayos límite). |
 | `documentacion-<proyecto>` | Futura rama de cada proyecto nuevo (p. ej. `documentacion-aris`). |
 
 Cada proyecto tiene en local una carpeta `Documentos/` que es una copia de
