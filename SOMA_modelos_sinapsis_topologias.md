@@ -733,8 +733,43 @@ de frontend), también con ASan/UBSan.
   20: premia también a la respuesta que no ganó.
 - **Alcance:** es una asociación de cuatro neuronas, no una tarea
   compleja. Depende de que haya exploración: con poco ruido no consigue
-  invertir la regla. Los parámetros de la demo se eligieron con estas
-  mismas semillas.
+  invertir la regla. Los parámetros se eligieron con esas 20 semillas;
+  con otras 40 no usadas antes, el último bloque de ambas reglas llega
+  a 20 de 20 en todas.
 - **CI:** GitHub ejecuta la suite y la pasada ASan/UBSan en cada subida.
 
 Suite: `make test` verde (137 de frontend), también con ASan/UBSan.
+
+## 25. Actualización: crecimiento de la red (2026-12-16)
+
+- **VM:** los arrays de neuronas y sinapsis pasan de tamaño fijo (1024 y
+  4096) a dinámicos, con tope de 100 000 y un millón. Resultados
+  idénticos a los de antes y un coste por paso parecido (hasta un 10 %
+  más en una red de 800 neuronas y 4000 sinapsis).
+- **Lenguaje:** `crear_neurona`, `brotar`, `podar`, `desconectar`,
+  `neuronas` y `conexiones`. `brotar` es sinaptogénesis hebbiana: une
+  las parejas no conectadas con mayor producto de actividad reciente
+  (τ = 100 ms). El hueco de una conexión eliminada se reutiliza. La red
+  crecida se guarda en el snapshot y sigue en otra ejecución.
+- **Tarea de la demo:** la señal 0 pide la respuesta 2, la 1 también, y
+  las dos juntas, la 3. Con conexiones directas excitadoras que se suman
+  no puede resolverse: si cada señal favorece la 2, juntas la favorecen
+  más. Aprende primero las señales sueltas y después las tres
+  combinaciones. Al fallar el conjunto sabiendo las partes, crea una
+  neurona que exige ambas señales.
+- **Resultado** (último bloque de 30 ensayos, 40 semillas no usadas para
+  ajustar): **26.0 aciertos** creciendo (entre 15 y 30; siempre una
+  neurona nueva) frente a **14.0** con la misma red sin crecer (entre 6
+  y 21; el máximo teórico sin la combinación es 20, más azar).
+- **Lo que no funcionó, en orden:** crecer tras una racha de fallos
+  (10 de 30, atascada en una sola respuesta); premiar la sorpresa y
+  explorar más al fallar (16.4); añadir aprendizaje por etapas (15.2).
+  Lo que lo resolvió fue cambiar el disparador: crecer en cuanto se
+  conocen las partes y falla el conjunto.
+- **Límites:** el disparador es una regla escrita en el programa, no algo
+  que la red descubra. Es sensible a los parámetros: con un 17 % más de
+  conductancia hacia la neurona nueva, baja a unos 10 aciertos. Es una
+  tarea mínima, de cuatro neuronas más una. No hay periodos críticos ni
+  baja de neuronas.
+
+Suite: `make test` verde (146 de frontend), también con ASan/UBSan.
