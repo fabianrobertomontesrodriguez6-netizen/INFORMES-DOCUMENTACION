@@ -674,3 +674,32 @@ dejaba pendientes. Solo vía `soma vmrun`.
 Sigue pendiente, declarado: listas y diccionarios, `nulo`, argumentos
 por nombre, y subcadenas y reemplazo de textos. Suite: `make test`
 verde (110 de frontend), también con ASan/UBSan.
+
+## 23. Actualización: listas y diccionarios (2026-12-16)
+
+- **Lenguaje:** `[a, b]`, `{clave: valor}`, `x[i]`, `x[i] = v`, listas
+  dentro de listas, `+` entre listas, igualdad por contenido y
+  `para x en` sobre listas, claves de diccionario y letras de un texto.
+  Funciones nuevas: `agregar`, `quitar`, `claves`, `ordenar`, `copiar`,
+  `obtener`, `unir`, `dividir` y `trozo`; las tres últimas cubren también
+  las subcadenas y el reemplazo que faltaban en los textos.
+- **Semántica (decisión propia; la tesis no la define):** referencias,
+  como en Python. Una función puede modificar la lista que recibe, pero
+  sigue sin poder reasignar una global.
+- **VM:** las colecciones pasan de ser un número suelto (máximo 64, de
+  4096 elementos numéricos, sin liberar) a valores con etiqueta, sin más
+  límite que 64 MiB en total, recogidos por el mismo recolector que los
+  textos, también si se contienen a sí mismos. Los diccionarios usan un
+  índice hash y conservan el orden de inserción.
+- **Verificación:** 17 tests (`TestCollections`), un bloque en C y 400
+  programas aleatorios comparados con Python: 14 853 resultados iguales,
+  con ASan/UBSan y el recolector forzado en cada instrucción.
+- **Coste medido:** un millón de `agregar` en 0.26 s; un diccionario de
+  200 000 claves, llenado y leído, en 0.47 s (proceso completo).
+- **Arreglado:** un error de sintaxis al final del fichero decía `l0:c0`.
+- **Demo:** `examples/vm_listas_demo.soma`, respuesta de una neurona LIF a
+  cinco corrientes (dispara desde 200 pA).
+
+Sigue pendiente, declarado: `nulo`, argumentos por nombre, acceso con
+punto y guardar colecciones en la memoria. Suite: `make test` verde (127
+de frontend), también con ASan/UBSan.
