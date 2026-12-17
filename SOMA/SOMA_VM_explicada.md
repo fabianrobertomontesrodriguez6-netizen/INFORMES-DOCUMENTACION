@@ -1728,6 +1728,29 @@ escribir memoria, ni agotar la máquina, ni colgar al programa que lo llama.
 **Por qué sin entrada estándar desde `ejecutar`**: el hijo heredaba la entrada y se
 llevaba las líneas que el usuario escribía para el programa principal.
 
+#### Herramientas (diciembre de 2026)
+
+Las herramientas (`herramienta nombre { cmd, permiso, tiempo }` y `usar`, nativas 51 y
+52, `vm_native_tool`) también lanzan un proceso hijo, pero de **otro programa**, no de
+`soma_sim`. Comparten con el sandbox la espera con tiempo límite y la lectura de la
+salida (`vm_child_collect`: lee aunque el buffer esté lleno para que el hijo no se
+bloquee, y recorta a 64 KB). Lo que las protege:
+
+- **Lista blanca**: `vm->herramientas` es un diccionario con las declaradas; cualquier
+  otro nombre es un error.
+- **Sin shell**: `execvp` con `cmd` partido por espacios y los argumentos de `usar` como
+  elementos sueltos de `argv`. No hay intérprete que expanda `;`, `$(…)` o comodines.
+- **Confirmación** (`permiso: "confirmar"`, el valor por defecto): se pregunta por
+  `/dev/tty`, nunca por la entrada estándar, que el programa puede estar leyendo de
+  otro sitio. Sin terminal de control, se deniega (código -1).
+- **Límites**: `RLIMIT_CPU` según `tiempo`, sin volcados de memoria, entrada
+  `/dev/null`, y `SIGKILL` al vencer el tiempo (código -2).
+- **Rastro**: cada uso va a `audit_log` (`accion = 'herramienta'`, `objeto` = nombre,
+  detalle con `permitido` y `codigo`).
+- **Nada desde el sandbox**: `vm->readonly` marca la VM del hijo del sandbox (base en
+  solo lectura) y ahí `usar` falla. Un script recuperado de la memoria no puede tocar el
+  sistema aunque declare herramientas.
+
 ### 9.11 Auditoría y métricas
 
 `vm_audit_event` añade filas a `audit_log` (sesiones, snapshots, scripts,
