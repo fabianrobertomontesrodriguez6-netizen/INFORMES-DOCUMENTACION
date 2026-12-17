@@ -1503,11 +1503,23 @@ Tablas principales (las crea `vm_create_internal`):
 `MEM_STORE` → `vm.c: vm_mem_store`:
 
 1. `INSERT INTO engrams(...)` con el texto, la saliencia, el cuerpo (el de la sesión
-   abierta o `'default'`), el tipo y la procedencia.
+   abierta o `'default'`), el tipo, la procedencia (la sesión) y **quién** lo dijo: el
+   interlocutor actual (`vm->interlocutor`, que fija la nativa 47 `interlocutor`) o
+   `NULL`.
 2. El trigger `trg_engrams_fts_ai` añade el texto a `engrams_fts`.
 3. `vm_store_vector` calcula el vector del texto (9.5) y, en una transacción, lo guarda
    en `engram_vectors`, sus dimensiones no nulas en `engram_dims` y, si existe, en
    `engram_vec` (vec0).
+
+**Memoria episódica (diciembre de 2026).** La columna `quien` no está en el Apéndice B
+de la tesis: es una extensión. No se usó `procedencia` porque ya guarda la sesión y
+mezclar las dos cosas obligaría a analizar texto para consultar. Se añade con un
+`ALTER TABLE` que corre **después** de las migraciones literales, porque esas rehacen
+`engrams` con sus columnas y la perderían. Las consultas por tiempo (nativas 48–50,
+`vm_native_episodic`) se hacen en SQL con `date(creado_en, 'localtime')` y
+`julianday(...)`: el día lo decide la zona horaria del equipo. Las filas antiguas con
+tiempo simulado (un número, no una fecha ISO) se excluyen con `LIKE '____-__-__T%'`,
+porque SQLite tomaría ese número por un día juliano.
 
 Detalle de vec0 aprendido a la fuerza: el `rowid` de vec0 debe enlazarse con
 `sqlite3_bind_int64`. Con `bind_double` la escritura falla **en silencio**.
