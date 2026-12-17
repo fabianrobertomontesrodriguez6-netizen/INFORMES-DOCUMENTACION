@@ -909,3 +909,54 @@ básica y una química entre la misma pareja impiden `guardar`, y un script
 con más de 64 KB de salida se da por agotado.
 
 Suite: `make test` verde (160 de frontend), también con ASan/UBSan.
+
+## 29. Actualización: voz dentro del runtime (2026-12-17)
+
+El cuerpo puede oír y hablar: `escuchar([wav])` y `decir(x [, wav])` son las
+nativas 43 y 44 de la VM. Todo va dentro del proceso, sin programas externos:
+whisper.cpp (submódulo, enlazado estático) reconoce la voz, libespeak-ng la
+sintetiza y libpulse-simple abre micrófono y altavoz.
+
+- `escuchar()` graba del micrófono desde que empiezas a hablar hasta 0,8 s de
+  silencio (espera como mucho 10 s a que empieces y 30 s en total) y devuelve el
+  texto. `escuchar("frase.wav")` transcribe un WAV (PCM de 16 bits o float de 32,
+  cualquier frecuencia y canales). `decir(x)` habla por el altavoz y espera; un
+  número se dice tal cual. `decir(x, "salida.wav")` lo escribe en mono a
+  22 050 Hz sin sonar.
+- **Velocidad:** el codificador de whisper trabaja sobre 30 s fijos. Recortar
+  `audio_ctx` a la duración de la frase + 64 baja de ~21 s a ~3 s por frase de
+  4 s (modelo small, 4 núcleos, carga incluida), a cambio de algo de precisión
+  en frases muy cortas; `SOMA_VOZ_COMPLETO=1` desactiva el recorte (~7 veces más
+  lento). Los modelos `base` son más rápidos pero entienden bastante peor (en
+  una grabación de 5 s: 1,8 s con `base-q5_1` frente a 6,6 s con
+  `small-q5_1`): se descartaron para conversar, aunque sirven para el banco.
+- **Alucinaciones:** con silencio o ruido whisper devuelve «[Música]» o
+  «[Silencio]». Se filtra por energía (pico < 0,003 → `""` sin llegar a cargar
+  el modelo), por `no_speech_prob` > 0,6 y quitando `[…]`, `(…)` y `*…*`.
+- **Síntesis:** espeak-ng es inmediata pero robótica (las palabras sueltas se
+  oyen mal; los tests usan frases largas). Piper sonaría mejor, pero no está
+  instalado ni integrado.
+- **Tests (`TestVoice`), sin micrófono ni altavoz:** ida por WAV (cabecera,
+  mono a 22 050, número, texto vacío, error al no poder crear), rechazos de
+  argumentos, silencio → `""` sin modelo, error claro si falta el modelo, la
+  demo compila a `NATIVE_CALL 43/44`, y una ida y vuelta `decir`→`escuchar`
+  con el modelo real (se salta si no está).
+
+La ola añadió además herramientas para trabajar con la voz del usuario:
+
+- `soma_sim grabar WAV`: graba como `escuchar()` pero guarda el audio.
+- **Banco de voz:** `benchmarks/frases_voz.txt` (15 frases), `grabar_voz.sh` las
+  graba una a una y `bench_voz.py` compara modelos de whisper sobre esas mismas
+  grabaciones (exactitud, parecido y tiempo; `DETALLE=1` lista cada frase).
+  `bench_voz.c` hace la transcripción, con la carga del modelo medida aparte.
+- **Datos para clonar la voz:** `tools/voz_dataset.py` corta una grabación
+  larga por sus pausas (frases de 2 a 12 s), la deja mono a 22 050 Hz y la
+  transcribe con contexto completo en formato LJSpeech (`wavs/0001.wav` y
+  `metadata.csv` con `0001.wav|texto`), que es lo que entrena una voz Piper.
+  Ejemplo real: `whatsapp.wav` (367 s, 16 kHz) → 42 frases, 278 s útiles.
+
+Pendiente: probarlo con voz real por micrófono (solo se comprobó que el
+micrófono abre y devuelve `""` en silencio), entrenar y probar la voz Piper, y
+publicar.
+
+Suite: `make test` verde (164 tests), también con ASan/UBSan.

@@ -1880,8 +1880,10 @@ Puntos a vigilar:
 
 ### 11.5 Llamar a un programa externo
 
-El patrón ya existe con `SOMA_EMBED_CMD` (`vm_embed_external`) y es el previsto para la
-siguiente ola (voz con `SOMA_STT_CMD`/`SOMA_TTS_CMD`, herramientas): el comando lo pone
+El patrón ya existe con `SOMA_EMBED_CMD` (`vm_embed_external`) y es el previsto para las
+herramientas (y un futuro `pensar()` vía `SOMA_LLM_CMD`). La voz, en cambio, se decidió
+que vaya dentro del proceso (whisper.cpp y espeak-ng enlazados, ver §29 de
+`SOMA_modelos_sinapsis_topologias.md`), sin comandos externos. En el patrón, el comando lo pone
 el operador en una variable de entorno, la VM lo lanza con `fork` + `/bin/sh -c`, le
 escribe por un tubo y lee la respuesta por otro, y si algo falla tiene un plan B. En los
 tests se usan programas falsos para que `make test` no necesite modelos instalados
