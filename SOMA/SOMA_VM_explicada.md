@@ -266,6 +266,9 @@ los saltos (`JUMP 30` significa «sigue en la instrucción 30»). El texto real 
 Lo que va detrás de `#@` es la posición en el `.soma` (línea:columna) de la sentencia o
 expresión que originó la instrucción. Para la VM es un comentario, pero
 `vm_load_text` lo guarda en la instrucción para poder decir dónde falló algo (sección 10).
+Si la instrucción viene de un módulo importado (`import aprende`), la anotación lleva
+además el fichero, `#@12:5@aprende.soma`: `VmInstr.file` lo guarda y el error sale como
+`error VM aprende.soma l12:c5: …`.
 
 ### 2.2 Qué hace la VM con cada instrucción
 
@@ -872,7 +875,13 @@ Todo esto vive en `src/soma/vm_codegen.py`. La función de entrada es `soma_vm_t
   `"indice"`, `"neg"`, `"no"`, `"llamada"` (con `user=True` si es una `fn` del
   programa), `"y"`, `"o"` y los operadores `+ - * / % ** == != < <= > >=`. **Las
   constantes numéricas sueltas son `float`, no `Expr`.**
-- Cada `Expr` y cada sentencia (`BodyStatement`) llevan `pos = (línea, columna)`.
+- Cada `Expr` y cada sentencia (`BodyStatement`) llevan `pos = (línea, columna)`; las de un
+  módulo importado, `(línea, columna, fichero)` (`_tag_positions`).
+- **`import nombre`** (`_parse_import`): el módulo se analiza con otro `Parser` que comparte
+  las tablas de globales (`_variables`) y funciones (`_functions`) del principal, así que
+  todo queda en un solo espacio de nombres; su cuerpo se añade en el punto del `import`.
+  Se busca junto al programa y luego en `lib/`; cada módulo se carga una vez y los ciclos
+  son error.
 - El parser comprueba el número de argumentos de las funciones internas
   (`Parser.FUNCTIONS`), que las variables existan antes de usarse y que las locales de una
   `fn` tengan valor en todos los caminos.
