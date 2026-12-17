@@ -1068,7 +1068,7 @@ La VM tiene cinco modelos, con sus ecuaciones en `neuron.c` (compartidas con la 
 | 0 | LIF (integra y dispara con fugas) | `v` | `v ≥ v_thresh` → `v = v_reset` | `dv/dt = (R·I·10⁻³ − (v − v_rest)) / τ`, Euler |
 | 1 | Izhikevich | `v`, `u` | `v ≥ 30` → `v = c`, `u += d` | punto medio (RK2) |
 | 2 | AdEx (exponencial adaptativa) | `v`, `w` | `v ≥ v_thresh` → `v = v_reset`, `w += b` | Euler; el exponente se recorta a 50 |
-| 3 | Hodgkin-Huxley | `v`, `m`, `h`, `n` | cruce ascendente de 0 mV | subpasos de ≤ 0.025 ms; corriente en µA/cm² |
+| 3 | Hodgkin-Huxley | `v`, `m`, `h`, `n` | cruce ascendente de 0 mV en cualquier subpaso (`crossed`) | subpasos de ≤ 0.025 ms; corriente en µA/cm² |
 | 4 | Multi2 (soma + dendrita) | `v_s`, `v_d` | `v_s ≥ v_thresh` | la corriente sináptica entra por la dendrita; `EXCITE` y la corriente base, por el soma |
 
 Unidades del runtime: ms, mV, pA, MΩ, nS (HH usa µA/cm²). `1 MΩ × 1 pA = 10⁻³ mV`.
@@ -1537,6 +1537,14 @@ esa primera apertura debe tener `SOMA_EMBED_CMD` puesto, o se recalcularán con 
 
 ### 9.6 Recuperar
 
+**Cada cuerpo solo ve su memoria.** `vm.c: vm_brain` da el cuerpo actual: el de la
+sesión abierta o `"default"`. `MEM_STORE` guarda en él y todas las búsquedas filtran por
+`brain_id`: la literal y las de FTS5 en el propio SQL (un `JOIN` con `engrams`); los
+vecinos de vec0 y de `engram_dims`, que no saben de cuerpos, se descartan en la etapa de
+reordenar (`WHERE e.id=?1 AND e.brain_id=?2`). `MEM_FORGET` (por saliencia) y
+`MEM_CONSOLIDATE` (`GROUP BY brain_id, contenido`) tampoco cruzan cuerpos. `vm_cand_sql`
+enlaza `?2` con el cuerpo actual si la consulta lo usa.
+
 Hay tres maneras de buscar, de más literal a más «semántica»:
 
 **Literal** (`MEM_RECALL`, `MEM_RECALL_TEXT`, `MEM_LIST`; `vm.c: vm_find_literal`).
@@ -1567,7 +1575,7 @@ tras `lex_lowercase`), pero sí tildes: «ano» no encuentra «año». No usa `L
    coincidencias directas (parecido ≥ 0.65) en una consulta y los sinónimos en otra, para
    que el límite de 1000 palabras por consulta no deje fuera las directas. Con embedder
    externo y vec0 añade además los 500 vecinos vectoriales; con embedder externo y sin
-   vec0, revisa todos los engramas.
+   vec0, revisa todos los engramas del cuerpo actual.
 3. **Puntuar** cada candidato: para cada palabra de la consulta, el mejor parecido con
    alguna palabra del engrama; se promedian. Hay relación si ese promedio es > 0, o (solo
    con embedder externo) si el coseno llega a `SOMA_SIMILAR_MIN` (0.5 por defecto). Se
@@ -1649,9 +1657,14 @@ Los engramas no forman parte del snapshot: están siempre en la base de datos.
 Una **sesión** marca que un proceso está trabajando con un cuerpo (`brain`). Sirve para
 que dos procesos no escriban a la vez sobre el mismo cuerpo sin enterarse:
 
-- `SESSION_OPEN "b"` (`vm_session_open`): si en la tabla `sessions` ya hay una sesión
-  `abierta` para ese cuerpo, falla («conflicto al abrir»). Si no, crea la fila del cuerpo
-  en `brains` si falta, **lee** su `version` y crea la sesión (con pid y host).
+- `SESSION_OPEN "b"` (`vm_session_open`): primero aborta las sesiones `abiertas` de ese
+  cuerpo que pertenecen a un proceso de esta misma máquina que ya no existe
+  (`vm_abort_dead_sessions`: `kill(pid, 0)` falla con `ESRCH`), porque esas ya nunca se
+  cerrarían. Si aún queda alguna abierta (de un proceso vivo, o de otra máquina, donde no
+  se puede comprobar), falla («conflicto al abrir»). Si no, crea la fila del cuerpo en
+  `brains` si falta, **lee** su `version` y crea la sesión (con pid y host).
+- Al destruir la VM (`vm_destroy`), una sesión que el programa dejó abierta (falló o no
+  llamó a `cerrar_sesion`) se marca `abortada` (`vm_abort_open_session`).
 - `TX_COMMIT` con sesión abierta hace **control optimista**:
   `UPDATE brains SET version = version + 1 WHERE id = b AND version = <la leída al abrir>`.
   Si no cambió ninguna fila es que otro proceso confirmó antes: rollback y error
@@ -1699,13 +1712,18 @@ llevaba las líneas que el usuario escribía para el programa principal.
 consolidaciones) y `vm_record_metric` a `metrics`. Son «best-effort»: si fallan (por
 ejemplo, en una base de solo lectura), no detienen la operación auditada.
 
-### 9.12 El tiempo en la base de datos es tiempo simulado
+### 9.12 Las fechas de la base de datos
 
 Todas las columnas de fecha que escribe la VM (`creado_en`, `ultimo_acceso`, `inicio`,
-`fin`, `ts`...) guardan `vm->time_ms` con 6 decimales: los **milisegundos simulados**
-desde que se creó la VM, no la fecha y hora reales. Un engrama guardado tras
-`pensar 5000` tiene `creado_en = '500.000000'`, y cada ejecución vuelve a empezar desde 0.
-Para cualquier cosa del estilo «qué pasó ayer» hará falta añadir la hora real.
+`fin`, `ts`, `aplicada_en`...) guardan la **fecha y hora reales en UTC**, en ISO 8601 con
+milisegundos: `2026-12-17T15:04:05.123Z` (`vm.c: vm_now_text`). Se ordenan bien como
+texto y SQLite las entiende: `date(creado_en, 'localtime')` da el día en hora local, que
+es lo que hará falta para preguntas como «qué pasó ayer».
+
+Hasta diciembre de 2026 se guardaba el tiempo simulado (`vm->time_ms`, p. ej.
+`'500.000000'`), que vuelve a 0 en cada ejecución. Esas filas viejas no se pueden
+convertir, porque la fecha real nunca se guardó: para consultas por fecha, quédate con
+las que tienen formato de fecha (`creado_en LIKE '____-%'`).
 
 ### 9.13 Variables de entorno
 
@@ -1960,15 +1978,13 @@ Hay dos tipos de semilla: la del experimento (qué frases se enseñan y en qué 
 Lo que sigue está comprobado en el código o ejecutándolo. Algunas cosas son decisiones
 aceptadas; otras, problemas pendientes. Conviene conocerlas antes de construir encima.
 
-1. **Una sesión que no se cierra bloquea el cuerpo para siempre.** Si el programa termina
-   (por error o por llegar al final) sin `cerrar_sesion`, la fila de `sessions` se queda
-   en `abierta`, y cualquier `abrir_sesion` posterior sobre ese cuerpo falla con
-   «conflicto al abrir». Ni `vm_destroy` ni `main.c` la cierran. Hoy hay que arreglarlo a
-   mano en la base de datos (`UPDATE sessions SET estado='abortada' WHERE ...`).
-2. **Las fechas son tiempo simulado** (9.12): `creado_en` y compañía no son la fecha
-   real.
-3. **La memoria no se separa por cuerpo al recuperar.** `MEM_STORE` guarda `brain_id`,
-   pero `MEM_RECALL*` busca en todos los engramas de la base, sean del cuerpo que sean.
+1. **Arreglado (diciembre de 2026): una sesión sin cerrar bloqueaba el cuerpo para
+   siempre.** Ahora `vm_destroy` la aborta y `abrir_sesion` aborta las de procesos
+   muertos de la misma máquina (9.9).
+2. **Arreglado (diciembre de 2026): las fechas eran tiempo simulado.** Ahora son reales;
+   las filas viejas conservan el formato anterior (9.12).
+3. **Arreglado (diciembre de 2026): la memoria no se separaba por cuerpo** al recuperar.
+   Ahora cada cuerpo solo ve sus recuerdos (9.6).
 4. **Los números de sinapsis cambian al cargar** un snapshot (9.8).
 5. **Una sinapsis básica y una química entre la misma pareja impiden guardar**: la clave
    de `snapshot_synapses` es `(brain, pre, post)` y `guardar` falla con
@@ -1977,11 +1993,12 @@ aceptadas; otras, problemas pendientes. Conviene conocerlas antes de construir e
 6. **El sandbox confunde salida larga con tiempo agotado.** El padre deja de leer al
    llenar 64 KB; el hijo se bloquea al escribir y, al vencer el tiempo, se le mata y se
    informa `timeout` aunque el script fuera correcto.
-7. **Hodgkin-Huxley pierde spikes con `dt` mayor que 0.025 ms.** `hh_integrate_i` divide
-   el paso en subpasos y guarda en `prev_v` el voltaje anterior al **último** subpaso;
-   `hh_check_spike` solo detecta el cruce de 0 mV si ocurre en ese último subpaso. Con
-   `dt = 0.1` (4 subpasos), una HH con 10 µA/cm² cuenta 19 spikes en un segundo; con
-   `dt = 0.01`, 69. Afecta a las dos vías (está en `neuron.c`).
+7. **Arreglado (diciembre de 2026): Hodgkin-Huxley perdía spikes con `dt` mayor que
+   0.025 ms.** `hh_integrate_i` divide el paso en subpasos, pero solo se miraba el cruce
+   de 0 mV en el último: con `dt` 0.1, 19 spikes en un segundo en vez de 69. Ahora marca
+   `crossed` si cualquier subpaso cruza, y `hh_check_spike` lo consulta. Da 69–70 con
+   cualquier `dt` (`test_hh_rest_and_spikes`); `example_hh.soma` pasa de 4 a 14 spikes
+   en 200 ms por las dos vías, y una HH calibrada responde con 29 spikes en vez de 1.
 8. **Unidades de HH con sinapsis.** La corriente sináptica se calcula en pA y a una HH se
    le suma tal cual a su corriente en µA/cm² (`vm_step_neuron`). Revisar si es
    intencionado.

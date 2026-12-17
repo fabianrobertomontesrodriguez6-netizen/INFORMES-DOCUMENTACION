@@ -879,3 +879,33 @@ simulado, recuperación sin filtrar por cuerpo y Hodgkin-Huxley que pierde
 spikes con `dt` > 0.025 ms.
 
 Suite: `make test` verde (159 de frontend), también con ASan/UBSan.
+
+## 28. Actualización: fallos previos arreglados (2026-12-17)
+
+Los cuatro fallos que la sección 27 dejaba pendientes, arreglados en la
+misma rama antes de fusionarla:
+
+- **Hodgkin-Huxley perdía spikes con `dt` > 0.025 ms:** solo se miraba el
+  cruce de 0 mV en el último subpaso de integración. Ahora cuenta el de
+  cualquier subpaso: 69–70 spikes por segundo con 10 µA/cm² y cualquier
+  `dt` (antes 19 con `dt` 0.1). `example_hh.soma` pasa de 4 a 14 spikes en
+  200 ms, igual por la vía C y la VM; una HH calibrada responde con 29
+  spikes en vez de 1.
+- **Una sesión sin cerrar bloqueaba el cuerpo para siempre:** al terminar
+  el programa se marca `abortada`, y al abrir se abortan las de procesos
+  muertos de la misma máquina (comprobado con `kill -9`). La de un
+  proceso vivo, o de otra máquina, sigue dando conflicto.
+- **Fechas en tiempo simulado:** la base de datos guarda ahora la fecha
+  real en UTC, ISO 8601 con milisegundos, que SQLite entiende
+  (`date(creado_en, 'localtime')`), base de la memoria episódica que
+  vendrá. Las filas viejas conservan el formato anterior.
+- **Recuerdos compartidos entre cuerpos:** cada cuerpo (el de la sesión, o
+  `default`) solo guarda, busca, olvida y consolida sus recuerdos, en las
+  cuatro formas de recuperar.
+
+Quedan sin arreglar tres fallos menores (sección 13 de
+`SOMA_VM_explicada.md`): `cargar` renumera las conexiones, una sinapsis
+básica y una química entre la misma pareja impiden `guardar`, y un script
+con más de 64 KB de salida se da por agotado.
+
+Suite: `make test` verde (160 de frontend), también con ASan/UBSan.
