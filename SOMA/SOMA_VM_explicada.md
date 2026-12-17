@@ -1697,8 +1697,10 @@ Ejecutarlo (`ejecutar "n"` → `RUN_SCRIPT`, o `soma_sim script-run DB NOMBRE`) 
    memoria virtual), sin volcados de memoria, la entrada estándar a `/dev/null` (si se
    lanza desde un programa) y la salida a un tubo. Luego ejecuta
    `soma_sim vm-sandbox-child FICHERO DB`, que abre la base **en solo lectura**.
-4. El padre lee la salida (hasta 64 KB) mientras espera; si pasa del tiempo (5 s desde
-   `ejecutar`), mata al hijo con `SIGKILL`.
+4. El padre lee la salida mientras espera y guarda hasta 64 KB: lo que no cabe lo lee y
+   lo descarta (si dejara de leer, el hijo se quedaría bloqueado escribiendo) y la salida
+   termina con `[salida recortada]`. Si pasa del tiempo (5 s desde `ejecutar`), mata al
+   hijo con `SIGKILL`.
 
 **Por qué un proceso aparte.** Un script recuperado de la memoria puede venir de
 cualquier sitio. En otro proceso, con límites y la base en solo lectura, no puede
@@ -1992,9 +1994,14 @@ aceptadas; otras, problemas pendientes. Conviene conocerlas antes de construir e
    de `snapshot_synapses` es `(brain, pre, post)` y `guardar` falla con
    `sqlite: guardar sinapsis`. `conectar` evita duplicados, pero los opcodes
    `NEW_SYNAPSE*` no lo comprueban.
-6. **El sandbox confunde salida larga con tiempo agotado.** El padre deja de leer al
-   llenar 64 KB; el hijo se bloquea al escribir y, al vencer el tiempo, se le mata y se
-   informa `timeout` aunque el script fuera correcto.
+6. **Arreglado (diciembre de 2026): el sandbox confundía salida larga con tiempo
+   agotado.** El padre dejaba de leer al llenar 64 KB; el hijo se bloqueaba al escribir
+   (el tubo también se llena) y, al vencer el tiempo, se le mataba y se informaba
+   `timeout` aunque el script fuera correcto. Ahora el padre sigue leyendo y descarta lo
+   que no cabe (`vm_sandbox_read`); el script termina bien y su salida acaba, en la
+   última línea completa que cabe, con el aviso `[salida recortada]`
+   (`vm_sandbox_mark_truncated`). Lo fija un caso de `tests/test_cli.sh` que imprime
+   20 000 líneas.
 7. **Arreglado (diciembre de 2026): Hodgkin-Huxley perdía spikes con `dt` mayor que
    0.025 ms.** `hh_integrate_i` divide el paso en subpasos, pero solo se miraba el cruce
    de 0 mV en el último: con `dt` 0.1, 19 spikes en un segundo en vez de 69. Ahora marca
