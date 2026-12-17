@@ -1646,9 +1646,17 @@ Importante saber qué **no** se guarda ni se restaura:
   necesitas, guárdalos tú, por ejemplo como engrama; así lo hace
   `examples/vm_dialogo_aprende_demo.soma` con su «apunte»).
 
-Y un detalle que sorprende: al cargar, las sinapsis se leen **ordenadas por
-`(pre, post)`**, así que **sus números pueden cambiar**. Si tenías el número de una
-conexión en una variable, vuelve a pedirlo con `conexion(pre, post)` después de cargar.
+Cada sinapsis se guarda con su número (`syn_idx`, que es también la clave de la tabla
+junto con el cuerpo) y se carga en ese orden, así que **los números no cambian** y una
+misma pareja puede tener una sinapsis básica y una química. Hasta diciembre de 2026 la
+clave era la pareja `(brain, pre, post)`: no cabían dos sinapsis en una pareja y al
+cargar se reordenaban por `(pre, post)`. Una base de datos antigua se migra al abrirla
+(`vm_migrate_snapshot_syn_idx`) y cada sinapsis recibe el número que le daba la carga
+antigua, para que cargarla dé la misma red que antes.
+
+El registro declarativo (tabla `synapses` del Apéndice B) sigue con `UNIQUE (pre, post)`,
+como manda la tesis: si una pareja tiene dos sinapsis, se registra la primera
+(`INSERT OR IGNORE`). Lo que `cargar` lee es el snapshot, que las tiene todas.
 
 Los engramas no forman parte del snapshot: están siempre en la base de datos.
 
@@ -1989,11 +1997,12 @@ aceptadas; otras, problemas pendientes. Conviene conocerlas antes de construir e
    las filas viejas conservan el formato anterior (9.12).
 3. **Arreglado (diciembre de 2026): la memoria no se separaba por cuerpo** al recuperar.
    Ahora cada cuerpo solo ve sus recuerdos (9.6).
-4. **Los números de sinapsis cambian al cargar** un snapshot (9.8).
-5. **Una sinapsis básica y una química entre la misma pareja impiden guardar**: la clave
-   de `snapshot_synapses` es `(brain, pre, post)` y `guardar` falla con
-   `sqlite: guardar sinapsis`. `conectar` evita duplicados, pero los opcodes
-   `NEW_SYNAPSE*` no lo comprueban.
+4. **Arreglado (diciembre de 2026): los números de sinapsis cambiaban al cargar** un
+   snapshot. Ahora se guardan con su número (9.8).
+5. **Arreglado (diciembre de 2026): una sinapsis básica y una química entre la misma
+   pareja impedían guardar**: la clave de `snapshot_synapses` era `(brain, pre, post)`.
+   Ahora es `(brain, syn_idx)` (9.8). Lo fijan `test_snapshot_keeps_synapse_numbers`
+   (C) y los tests del mismo nombre y `test_old_snapshot_table_is_migrated` (frontend).
 6. **Arreglado (diciembre de 2026): el sandbox confundía salida larga con tiempo
    agotado.** El padre dejaba de leer al llenar 64 KB; el hijo se bloqueaba al escribir
    (el tubo también se llena) y, al vencer el tiempo, se le mataba y se informaba
