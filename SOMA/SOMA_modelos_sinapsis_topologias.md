@@ -814,3 +814,68 @@ escrita en cada programa y tareas mínimas.
   una constante, aunque entre −0.4 y −1 el prototipo no cambiaba.
 
 Suite: `make test` verde (154 de frontend), también con ASan/UBSan.
+
+## 27. Actualización: un diálogo que aprende, combina y distingue el orden (2026-12-17)
+
+Aborda los límites de la sección 26: memorizaba casos sin generalizar a
+combinaciones no vistas ni aprender secuencias. Todo está escrito en el
+propio lenguaje (`examples/vm_dialogo_aprende_demo.soma`), salvo una nativa
+nueva y dos arreglos del runtime.
+
+- **Respuestas por partes:** una neurona por palabra de la entrada y otra
+  por cada palabra de la respuesta en cada posición. La respuesta se lee
+  posición a posición (gana la de más spikes; un empate o el marcador de
+  fin la cierran).
+- **Regla contrastiva:** practicar es dejar que la red conteste sola y
+  `recompensar(-1)`, y después empujar la respuesta correcta 1 ms tras las
+  palabras y `recompensar(1)`. Lo que ya acertaba se compensa; lo que
+  falla cambia. Se practica hasta ganar con una holgura de 6 spikes, y
+  `aprender_caso` hace crecer la red si no lo consigue.
+- **Sinónimos:** nativa 42, `parecido(a, b)`, que expone la relación del
+  léxico (1 igual, 0.9 otra forma, 0.7 raíz aparente, 0.6 sinónimo, 0
+  nada). Una palabra nueva con parecido entre 0.6 y 1 comparte la neurona
+  de la conocida. Las palabras con tilde diacrítica (qué, cómo, té, tú…)
+  solo se parecen a sí mismas: el léxico compara sin tildes y unía «cómo»
+  con «comes» (de comer), lo que confundía «cómo te llamas» con «qué comes».
+- **Orden bajo demanda:** si dos lecciones tienen las mismas palabras en
+  otro orden y otra respuesta, ese conjunto pasa a representarse solo por
+  sus parejas de palabras seguidas. Con palabras y parejas juntas las
+  palabras sueltas empataban las dos respuestas (8 %); con parejas siempre,
+  el diálogo general bajaba del 100 % al 88 % con 6 frases.
+- **Runtime, desnormales:** un decaimiento exponencial acababa en números
+  desnormales, ~100 veces más lentos: eran el 90 % del tiempo del diálogo.
+  `syn_flush` los pone a 0 por debajo de 1e-200 en la vía C, la VM y el
+  kernel de eventos: salidas idénticas bit a bit en 25 configuraciones y
+  la misma conversación en 5.8 s en vez de 40 s.
+- **Runtime, trazas de triplet congeladas** (fallo previo, más frecuente
+  con el corte anterior): una sinapsis quieta se saltaba el decaimiento de
+  sus trazas aunque un spike post las subiera a 1, y el siguiente spike pre
+  deprimía de más (0.5 → 0.488 tras 1 s de silencio). Ahora solo es quieta
+  con las trazas a 0, en C y en la VM; las redes triplet cambian menos de
+  un 1 % de spikes y pairwise/BCM salen idénticas.
+- **Resultados** con semillas no usadas para ajustar, tras 3 rondas en las
+  que el usuario corrige solo al fallar:
+
+  | Tarea | Semillas | Aciertos | Mínimo | Referencia |
+  |---|---|---|---|---|
+  | 6 frases | 12 | 94.7 % | 83 % | antes de esta ola, 96 % (4 semillas de ajuste) |
+  | 10 frases | 12 | 93.3 % | 80 % | antes, 80 % |
+  | 16 frases | 4 | 83 % | 75 % | antes no terminaba |
+  | Combinaciones nunca vistas, 4×4 animal-color | 12 | 100 % | 100 % | azar, 6 % |
+  | Combinaciones nunca vistas, 6×6 | 12 | 100 % | 100 % | azar, 3 % |
+  | Mismas palabras en otro orden, 3 parejas | 12 | 100 % | 100 % | sin orden, 50 % como mucho |
+  | Mismas palabras en otro orden, 5 parejas | 12 | 100 % | 100 % | sin orden, 50 % como mucho |
+
+- **Límites:** cada conversación tarda más cuantas más lecciones tiene,
+  por los repasos (con 16 frases, de 10 a 15 minutos y 83 % de aciertos). Generaliza por palabras y posiciones, no por
+  significado; los sinónimos dependen del léxico.
+
+Además se corrigió documentación desfasada (comentarios de `vm.h`, tablas
+de la guía) y se añadió `SOMA_VM_explicada.md`, una explicación completa de
+la VM para quien continúe el proyecto. Fallos previos detectados al
+escribirla y aún sin arreglar (sección 13 de ese documento y §15 de la
+guía): sesiones sin cerrar que bloquean el cuerpo, fechas en tiempo
+simulado, recuperación sin filtrar por cuerpo y Hodgkin-Huxley que pierde
+spikes con `dt` > 0.025 ms.
+
+Suite: `make test` verde (159 de frontend), también con ASan/UBSan.
