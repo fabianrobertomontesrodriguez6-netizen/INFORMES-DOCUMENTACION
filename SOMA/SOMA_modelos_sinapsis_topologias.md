@@ -1164,3 +1164,25 @@ por posición). Es lo siguiente a estudiar en esta línea.
 
 Suite: `make test` verde (193 tests), también con ASan/UBSan.
 
+## 33. Actualización: huecos del lenguaje (2026-12-18)
+
+Lo que faltaba de la gramática del Apéndice A para escribir programas grandes:
+
+- **`nulo`**: «ningún valor», distinto de 0 y de `""`. Es falso en una condición,
+  solo es igual a sí mismo, puede ir en listas, diccionarios y como valor por
+  defecto de un parámetro, y operar con él es un error que lo dice. En la VM es
+  otra etiqueta NaN (como textos y colecciones) y el opcode `PUSH_NULL`.
+- **Acceso con punto**: `x.campo` es `x["campo"]`, también para asignar y
+  encadenado (`p.pos.x = 1`).
+- **`import módulo como alias`**: el módulo tiene su propio espacio de nombres
+  (`ap.ensenar(...)`); dos alias del mismo módulo son dos copias con su propio
+  estado. Sin `como`, todo sigue como antes (un solo espacio de nombres).
+- **Listas y diccionarios en la memoria**: `a_json(valor)` y `de_json(texto)`
+  convierten cualquier valor en texto JSON y de vuelta (números exactos, `nulo`
+  ↔ `null`), así que se recuerdan con la memoria de textos que ya existía.
+- **`quitar` en diccionarios grandes**: ya no rehace el índice hash (borrado con
+  desplazamiento del sondeo lineal): con 20 000 claves, de 7,3 s a 1,9 s, con un
+  test aleatorio que lo compara con un diccionario de Python.
+
+Suite: `make test` verde (202 tests), también con ASan/UBSan.
+
