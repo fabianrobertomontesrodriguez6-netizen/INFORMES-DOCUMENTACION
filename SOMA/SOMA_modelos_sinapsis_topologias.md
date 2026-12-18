@@ -1186,3 +1186,39 @@ Lo que faltaba de la gramática del Apéndice A para escribir programas grandes:
 
 Suite: `make test` verde (202 tests), también con ASan/UBSan.
 
+## 34. Actualización: chat básico, uso y apuntes en JSON (2026-12-18)
+
+**Test de chat básico** (`TestChatBasico`): a una red recién creada se le
+enseñan cinco frases de charla corrigiéndola («hola» → «hola, ¿qué tal?»,
+«como te llamas» → «me llamo soma»…). Contesta bien despierta y tras dormir,
+deduce «hola soma» → «hola, ¿qué tal?», y en otra sesión con la misma base de
+datos lo recuerda todo. Es la comprobación mínima de que una red escrita en Soma
+aprende a hablar por chat de las interacciones, sin entrenamiento previo.
+
+Límite que el test deja a la vista: con palabras de más que también aparecen en
+otras lecciones se equivoca («dime que haces» → «me llamo soma»). La red cuenta
+palabras y posiciones, pero no sabe cuál es la palabra importante de la frase.
+Es el siguiente problema de representación.
+
+**Lo que se usa, primero al dormir.** Cada pregunta a una frase enseñada cuenta
+un uso; al dormir se repasa primero lo pendiente y después de lo más usado a lo
+menos, y los usos se reducen a la mitad (cuenta lo reciente). Se probó además
+practicar lo usado hasta un margen mayor (`benchmarks/bench_uso.py`: 24 frases,
+6 preguntadas a menudo, 24 de interferencia, dos noches, semillas 40–47):
+
+| Margen extra por uso | Usadas | No usadas | Dormir (16 frases) |
+|---|---|---|---|
+| ninguno | 92 % | 94 % | 4 s |
+| hasta 4 | 90 % | 94 % | 7 s |
+| hasta 10 | 94 % | 97 % | — |
+
+No aparece un efecto propio de lo usado (las dos columnas se mueven juntas) y el
+sueño se alarga, así que el margen extra queda como ajuste (`MAS_POR_USO`, 0 por
+defecto). Verlo de verdad pediría un experimento de muchas noches.
+
+**Apuntes en JSON.** Lo que la red necesita para seguir otro día (palabras,
+posiciones, lecciones, usos) se guarda como «nombres» + tabulador + JSON
+(`a_json`); los apuntes del formato anterior se siguen leyendo.
+
+Suite: `make test` verde (204 tests), también con ASan/UBSan.
+
