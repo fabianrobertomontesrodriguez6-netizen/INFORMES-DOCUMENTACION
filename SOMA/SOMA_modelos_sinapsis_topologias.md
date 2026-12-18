@@ -1076,3 +1076,37 @@ moldes del mismo largo cuyas palabras tienen el mismo papel («pesa te» →
 Pendiente: probar el asistente con voz real por micrófono.
 
 Suite: `make test` verde (189 tests), también con ASan/UBSan.
+
+## 31. Actualización: lo del asistente, escrito en Soma (2026-12-18)
+
+Soma es un lenguaje para neurociencia e ingeniería de IA: con él se construye
+una IA, pero el lenguaje no es un asistente. Por decisión del usuario, todo lo
+que en §30 era propio de un asistente y estaba dentro del lenguaje (parser y VM)
+pasó a **bibliotecas escritas en Soma**, y en el runtime quedaron solo
+primitivas generales, útiles igual para un experimento o para otra IA:
+
+| Antes (en el lenguaje) | Primitiva general que queda | Biblioteca en Soma |
+|---|---|---|
+| `persona { … }`, `persona(clave)` | `configurar_voz(voz, velocidad, tono)` | `lib/persona.soma`: `ser`, `persona` |
+| `herramienta x { … }`, `usar` | `proceso(cmd, args, permiso, tiempo, descripcion)` | `lib/herramientas.soma`: `herramienta`, `usar` |
+| `interlocutor`, `recuerdos`, `quien_dijo`, `cuando` | `fuente`, `recuerdos_de(fuente, desde, hasta)`, `fuente_de`, `fecha_de`, `fecha_local` | `lib/episodica.soma` |
+
+- La **fuente** de un recuerdo generaliza al interlocutor: puede ser una persona,
+  un sensor o un experimento (en neurociencia, *source memory*). Se guarda en la
+  misma columna `engrams.quien`, así que las bases de datos de antes siguen
+  valiendo.
+- Las protecciones de los procesos siguen en el runtime, donde un programa no
+  puede saltárselas: sin shell, confirmación por la terminal (no por la entrada
+  del programa), tiempo y CPU limitados, salida recortada a 64 KB, rastro en
+  `audit_log` y prohibido en el sandbox. La lista blanca es código Soma.
+- Los periodos de la memoria episódica («hoy», «ayer», «semana», «mes») se
+  calculan en Soma con `fecha_local`; «semana» es ahora desde hace 7 días
+  naturales (antes, 7 × 24 h).
+- Los bloques viejos dan un error que dice qué `import` usar.
+- `examples/asistente.soma` y las demos importan las bibliotecas y se comportan
+  igual que antes (mismos tests de conducta).
+
+También en esta etapa: argumentos por nombre en las funciones (`f(1, c = 5)`).
+
+Suite: `make test` verde (191 tests), también con ASan/UBSan.
+

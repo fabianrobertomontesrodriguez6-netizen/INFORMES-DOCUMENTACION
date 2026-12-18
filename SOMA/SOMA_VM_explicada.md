@@ -1512,9 +1512,10 @@ Tablas principales (las crea `vm_create_internal`):
 `MEM_STORE` → `vm.c: vm_mem_store`:
 
 1. `INSERT INTO engrams(...)` con el texto, la saliencia, el cuerpo (el de la sesión
-   abierta o `'default'`), el tipo, la procedencia (la sesión) y **quién** lo dijo: el
-   interlocutor actual (`vm->interlocutor`, que fija la nativa 47 `interlocutor`) o
-   `NULL`.
+   abierta o `'default'`), el tipo, la procedencia (la sesión) y su **fuente**: la
+   actual (`vm->fuente`, que fija la nativa 46 `fuente`; una persona, un sensor…) o
+   `NULL`. La memoria episódica de una conversación (`interlocutor`, `recuerdos`…) es
+   código Soma encima de esto: `lib/episodica.soma`.
 2. El trigger `trg_engrams_fts_ai` añade el texto a `engrams_fts`.
 3. `vm_store_vector` calcula el vector del texto (9.5) y, en una transacción, lo guarda
    en `engram_vectors`, sus dimensiones no nulas en `engram_dims` y, si existe, en
@@ -1737,28 +1738,33 @@ escribir memoria, ni agotar la máquina, ni colgar al programa que lo llama.
 **Por qué sin entrada estándar desde `ejecutar`**: el hijo heredaba la entrada y se
 llevaba las líneas que el usuario escribía para el programa principal.
 
-#### Herramientas (diciembre de 2026)
+#### Procesos (diciembre de 2026)
 
-Las herramientas (`herramienta nombre { cmd, permiso, tiempo }` y `usar`, nativas 51 y
-52, `vm_native_tool`) también lanzan un proceso hijo, pero de **otro programa**, no de
-`soma_sim`. Comparten con el sandbox la espera con tiempo límite y la lectura de la
+La primitiva `proceso(cmd, args, permiso, tiempo [, descripcion])` (nativa 51,
+`vm_native_tool`) también lanza un proceso hijo, pero de **otro programa**, no de
+`soma_sim`. Comparte con el sandbox la espera con tiempo límite y la lectura de la
 salida (`vm_child_collect`: lee aunque el buffer esté lleno para que el hijo no se
-bloquee, y recorta a 64 KB). Lo que las protege:
+bloquee, y recorta a 64 KB). La lista blanca de herramientas de un asistente no está
+aquí: es código Soma (`lib/herramientas.soma`). Lo que está en el runtime es lo que un
+programa no debe poder saltarse:
 
-- **Lista blanca**: `vm->herramientas` es un diccionario con las declaradas; cualquier
-  otro nombre es un error.
-- **Sin shell**: `execvp` con `cmd` partido por espacios y los argumentos de `usar` como
+- **Sin shell**: `execvp` con `cmd` partido por espacios y los argumentos como
   elementos sueltos de `argv`. No hay intérprete que expanda `;`, `$(…)` o comodines.
-- **Confirmación** (`permiso: "confirmar"`, el valor por defecto): se pregunta por
-  `/dev/tty`, nunca por la entrada estándar, que el programa puede estar leyendo de
-  otro sitio. Sin terminal de control, se deniega (código -1).
+- **Confirmación** (`permiso = "confirmar"`): se pregunta por `/dev/tty`, nunca por la
+  entrada estándar, que el programa puede estar leyendo de otro sitio. Sin terminal de
+  control, se deniega (código -1).
 - **Límites**: `RLIMIT_CPU` según `tiempo`, sin volcados de memoria, entrada
   `/dev/null`, y `SIGKILL` al vencer el tiempo (código -2).
-- **Rastro**: cada uso va a `audit_log` (`accion = 'herramienta'`, `objeto` = nombre,
-  detalle con `permitido` y `codigo`).
+- **Rastro**: cada llamada va a `audit_log` (`accion = 'proceso'`, `objeto` = el
+  comando, detalle con `permitido` y `codigo`).
 - **Nada desde el sandbox**: `vm->readonly` marca la VM del hijo del sandbox (base en
-  solo lectura) y ahí `usar` falla. Un script recuperado de la memoria no puede tocar el
-  sistema aunque declare herramientas.
+  solo lectura) y ahí `proceso` falla. Un script recuperado de la memoria no puede tocar
+  el sistema.
+
+Por qué así: Soma es un lenguaje para construir IAs, no un asistente. Lo propio de un
+asistente (persona, herramientas, con quién habla) se escribe en Soma, en `lib/`; el
+runtime da primitivas generales y las protecciones (decisión del 18 de diciembre de
+2026, ver §31 de `SOMA_modelos_sinapsis_topologias.md`).
 
 ### 9.11 Auditoría y métricas
 
@@ -1934,8 +1940,9 @@ Puntos a vigilar:
 
 ### 11.5 Llamar a un programa externo
 
-El patrón ya existe con `SOMA_EMBED_CMD` (`vm_embed_external`) y es el previsto para las
-herramientas (y un futuro `pensar()` vía `SOMA_LLM_CMD`). La voz, en cambio, se decidió
+El patrón ya existe con `SOMA_EMBED_CMD` (`vm_embed_external`). Para que un *programa*
+Soma ejecute otro programa está la primitiva `proceso` (§9.10). Comprender y razonar no
+se delegan a programas externos: se construyen con la red y el lenguaje. La voz, en cambio, se decidió
 que vaya dentro del proceso (whisper.cpp y espeak-ng enlazados, ver §29 de
 `SOMA_modelos_sinapsis_topologias.md`), sin comandos externos. En el patrón, el comando lo pone
 el operador en una variable de entorno, la VM lo lanza con `fork` + `/bin/sh -c`, le
