@@ -960,3 +960,119 @@ micrófono abre y devuelve `""` en silencio), entrenar y probar la voz Piper, y
 publicar.
 
 Suite: `make test` verde (164 tests), también con ASan/UBSan.
+
+## 30. Actualización: un asistente escrito en Soma (2026-12-17)
+
+Tras la voz (§29), la rama `voz` añadió lo que necesita un asistente y lo juntó
+en un programa del propio lenguaje, `examples/asistente.soma`. Decisión del
+usuario: todo se hace con Soma, sin modelos de lenguaje externos ni híbridos;
+lo que el asistente entiende lo aprende la red de las correcciones, sin
+preentrenar.
+
+- **Persona** (versión 0.2.0): `persona { nombre, voz, velocidad, tono, estilo }`
+  y `persona(clave)`. El compilador lo pone como primera sentencia del cuerpo
+  (nativa interna 45, no invocable por el usuario); la VM guarda el diccionario
+  como raíz del recolector. Voz, velocidad y tono mandan sobre `SOMA_VOZ*` y se
+  comprueban al declararse (una voz que espeak-ng no tiene es error en esa
+  línea). No se persiste: es parte del programa.
+- **Memoria episódica** (0.2.0): `interlocutor([nombre])`, `recuerdos(quien
+  [, cuando])`, `quien_dijo(t)` y `cuando(t)` (nativas 47–50). Columna nueva
+  `engrams.quien` (extensión del Apéndice B; `procedencia` sigue siendo la
+  sesión). Los periodos (`hoy`, `ayer`…) se calculan en SQL con hora local y
+  excluyen las filas viejas con tiempo simulado. Se cambió el plan inicial
+  (`recordar(texto, quien)`) por un interlocutor fijo: un asistente sabe con
+  quién habla.
+- **Herramientas** (0.3.0): `herramienta nombre { cmd, permiso, tiempo,
+  descripcion }` y `usar(nombre [, args])` (nativas 51–52). Lista blanca, sin
+  shell (`execvp` con argumentos sueltos: `;` o `$(…)` llegan literales),
+  confirmación por `/dev/tty` por defecto (sin terminal se deniega), límite de
+  tiempo y CPU, salida recortada a 64 KB y rastro en `audit_log`. Un script del
+  sandbox no puede usarlas.
+- **Módulos** (0.4.0): `import nombre` busca `nombre.soma` junto al programa y en
+  `lib/`; un solo espacio de nombres, una carga por módulo, ciclos como error y
+  errores con fichero (`error VM aprende.soma l12:c5`). `lib/aprende.soma` es la
+  red del diálogo que aprende (§27) sacada tal cual.
+- **El asistente** (0.4.0): aprende respuestas con `no: …`; una palabra `!x` de la
+  respuesta es una acción (`!hora`, `!fecha`, `!espacio` por herramientas,
+  `!nombre` de la persona, `!tu` el interlocutor, `!hoy` sus recuerdos del día).
+  Con una sola lección contesta lo único que sabe; con varias, la red deduce qué
+  acción va con frases que no se le enseñaron así. Opcionalmente escucha y habla.
+
+### 30.1 Planes
+
+Una respuesta con `;` es un plan (`no: hola !tu ; que hora es`). Al cumplirlo,
+cada paso que la red **conoce** (todas sus palabras tienen neurona; comprobarlo
+no crea ninguna) y no lleva acción se pasa por la red como una frase, y puede
+ser otro plan; el resto se dice. Sin bucles: un paso igual a su objetivo se
+dice, un plan no se expande dentro de sí mismo y hay como mucho 5 niveles.
+
+El cambio que lo hace generalizar está en `lib/aprende`: la posición de cada
+palabra de la respuesta cuenta **dentro de su paso** (`ranura(paso, k)`), no
+desde el principio. Así el objeto de «echa te» y el de «compra te» caen en la
+misma ranura aunque los pasos anteriores tengan largos distintos. Las respuestas
+sin `;` conservan su numeración, y la suite entera pasó sin tocar nada.
+
+Medida (`benchmarks/bench_planes.py`): 4 verbos × 4 objetos, 8 planes enseñados
+en 3 rondas corrigiendo solo los fallos, se piden enteros los 8 nunca vistos;
+12 semillas nuevas (110–121).
+
+| Representación | Vistos | Nunca vistos (media) | Mínimo |
+|---|---|---|---|
+| Posición dentro del paso | 100 % | **76 %** | 50 % |
+| Posición absoluta (antes) | — | 9 % | — |
+| Azar | — | 6 % | — |
+
+Lo que falla es casi siempre el último paso cuando en ese sitio unos verbos
+ponen el objeto («seca X», «dame X») y otros una palabra fija («sirve la taza»,
+«cierra»): esa interacción verbo×objeto no la deduce.
+
+### 30.2 Buscar el plan y comprobar cada paso (2026-12-18)
+
+Lo de §30.1 dice en cada posición la palabra que más dispara, y para una meta
+nueva un paso puede salir mal («lava arroz» → `… ; seca leche`). `responder(sec)`
+(en `lib/aprende`, escrito en Soma) comprueba la respuesta **con lo que la red
+aprendió** antes de darla, y si hace falta busca otra entre lo que la red vota:
+
+1. **Impulsores.** Para cada neurona de respuesta, las entradas con más peso hacia
+   ella (`conexion`/`peso`; empate a 0.02). Tras unas lecciones, a «red» la impulsa
+   «rojo»; a «seca», «lava»; a «leche», «leche».
+2. **Moldes.** Cada paso enseñado, con, por palabra, el sitio de su frase de donde
+   venía su impulso (o el suyo, si es una copia de la frase). Sin impulso, fija.
+3. **Papeles.** Cada palabra aprendida en cada posición, con sus sitios de impulso
+   y el largo de su paso.
+4. Un paso **vale** si sigue un molde: fijas iguales; donde el molde copiaba, la
+   palabra de ahora en ese sitio; en los demás sitios, una palabra impulsada por la
+   palabra de ahora de ese sitio y aprendida en el mismo papel («red cat» para
+   «gato rojo», como «red dog» para «perro rojo»).
+5. Si algún paso de lo más votado no vale, **busca** paso a paso: cada molde
+   rellenado con lo más votado que vale es un candidato, y gana el de más votos
+   en media (contando el `;` o el final). Una copia que aún no tiene neurona en esa
+   posición cuenta con los votos de la palabra del molde. Si nada vale, devuelve
+   lo más votado marcado como no comprobado.
+
+La red propone y lo aprendido comprueba: nada sale de fuera de lo que la red vota
+ni de reglas escritas para el dominio. El asistente comprueba además que cada paso
+**salió bien** antes del siguiente: si una acción falla, lo dice y para el plan.
+
+Medida con `bench_planes.py` y semillas nuevas que no se usaron para ajustar:
+
+| | 4×4 (300–311) | 6×6 (300–303) |
+|---|---|---|
+| Sin comprobar (§30.1) | 66 % (mín. 38) | 68 % (mín. 67) |
+| **Con `responder`** | **99 %** (mín. 88) | **100 %** |
+
+Lo anterior no empeora: combinaciones nunca vistas (`bench_dialogo_combina.py`,
+4×4, 8 semillas) y orden (`bench_dialogo_orden.py`, 3 parejas) siguen al 100 %.
+
+Probado por partes: copiar desde el sitio, sin más, solo subía de 69 % a 78 %; sin
+papeles, un molde como «hierve agua» (dos palabras impulsadas por el verbo) daba
+por buena «seca leche» y a 6×6 no cambiaba nada; usando el sitio del impulso en
+vez del propio en las copias salía «seca lava».
+
+Límite: solo arma pasos con la forma de alguno enseñado, y puede mezclar dos
+moldes del mismo largo cuyas palabras tienen el mismo papel («pesa te» →
+`lee te peso`, de `pon te encima` y `lee el peso`).
+
+Pendiente: probar el asistente con voz real por micrófono.
+
+Suite: `make test` verde (189 tests), también con ASan/UBSan.
