@@ -1110,3 +1110,57 @@ También en esta etapa: argumentos por nombre en las funciones (`f(1, c = 5)`).
 
 Suite: `make test` verde (191 tests), también con ASan/UBSan.
 
+## 32. Actualización: aprender a escala y consolidar al dormir (2026-12-18)
+
+Para que una IA hecha en Soma mejore con cada conversación tiene que poder
+aprender cientos de frases sin hacer esperar a quien le habla. Medido con
+`benchmarks/bench_escala.py` (frases de 2-3 palabras de un vocabulario
+compartido, 2 rondas corrigiendo solo los fallos): con 16 frases, la última
+lección tardaba 10 s y la conversación 116 s; con 32 ya no era usable.
+
+**Dónde se iba el tiempo.** El 95 % era simular la red (`vm_do_tick`), no
+interpretar Soma: en cada paso de 0,1 ms la VM recorría todas las sinapsis
+(para ver si estaban quietas y para decaer su traza de elegibilidad), aunque en
+cada momento disparan muy pocas neuronas. Y cada lección nueva repasaba todas
+las anteriores.
+
+**Lo que se hizo.**
+
+1. *Vía rápida del modo recompensa* (`vm_tick_reward`): solo se calculan las
+   sinapsis vivas (las que conducen tras un spike), las trazas se decaen al
+   usarse, la plasticidad se aplica por vecinos de las neuronas que disparan, y
+   lo que ya no cuenta se apaga (conductancia < 10⁻¹², LIF a menos de 10⁻⁹ mV
+   del reposo). Mismos pesos y spikes que la vía general en el test. Los modos
+   0–2 no cambian: deben coincidir con la vía C.
+2. *Aprender despierta, consolidar al dormir* (en `lib/aprende.soma`, código
+   Soma): despierta, cada corrección se aprende al momento y se repasa lo que
+   pudo estropear con un presupuesto fijo de esfuerzo; `dormir()` repite todo lo
+   aprendido intercalado hasta que nada necesita corrección y poda las
+   conexiones inertes. Es la idea de la consolidación por *replay* durante el
+   sueño (§5.5 de la tesis).
+
+| Frases | Conversación | Examen despierta | Dormir | Examen tras dormir |
+|---|---|---|---|---|
+| 16 | 12 s (antes 116 s) | 95 % | 4 s | 97 % |
+| 32 | 48 s | 95 % | 23 s | 95 % |
+| 64 | 166 s | 87 % | 95 s | 89 % |
+
+La deducción no cambia: combinaciones nunca vistas 100 %, orden 100 %, planes
+nunca vistos 98 % (4×4) y 100 % (6×6), con y sin dormir.
+
+**Descartado, con medidas.** Conectar cada palabra solo con las respuestas con
+las que apareció hacía la conversación de 16 frases 30 veces más rápida, pero la
+deducción caía al 39–40 %: deducir «red cat» exige que la red aprenda también
+lo que *no* va junto («rojo» no lleva a «dog»), y eso vive en las conexiones
+que el aprendizaje debilita. Una red que aprende de pocas interacciones
+necesita conectividad densa y actividad dispersa, no al revés. Repasar en cadena
+lo que comparte palabras con lo corregido se extendía a casi todo (4 veces más
+lento). Consolidar solo al dormir, sin repaso despierta, era aún más rápido,
+pero despierta olvidaba (70 % con 64 frases).
+
+**Límite que queda.** Con 64 frases acierta el 89 % tras dormir: ya no es la
+velocidad sino la capacidad de la representación (margen de spikes, palabras
+por posición). Es lo siguiente a estudiar en esta línea.
+
+Suite: `make test` verde (193 tests), también con ASan/UBSan.
+
